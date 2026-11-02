@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import getWeather from '@/app/data/weatherApi';
 import WeatherAnimation from '@/app/components/WeatherAnimation';
 import { formatDate } from '@/app/utils/pageUtils';

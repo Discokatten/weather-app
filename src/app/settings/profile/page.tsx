@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import SettingsHeader from '@/app/components/SettingsHeader';
 import { getAllProfiles } from '@/app/data/profilesApi';
 import { Profile } from '@/app/interfaces/profileInterfaces';

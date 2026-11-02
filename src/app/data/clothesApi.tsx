@@ -17,8 +17,10 @@ export class ApiError extends Error {
     this.errors = errors;
   }
 }
-
-const BASEURL = `http://localhost:8080/api/clothes`;
+const BASEURL =
+  typeof window === 'undefined'
+    ? `${process.env.API_URL}/api/clothes` // server components: direct to Flask
+    : '/api/clothes'; // browser: through the route handler
 
 export const getAllClothes = async (
   size?: ClothesSize,
@@ -29,9 +31,9 @@ export const getAllClothes = async (
 
   if (size) params.set('size', String(size));
   if (season) params.set('season', String(season));
-  if (season) params.set('weather', String(weather));
+  if (weather) params.set('weather', String(weather));
 
-  const res = await fetch(`${BASEURL}?${params}`);
+  const res = await fetch(`${BASEURL}?${params}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
 
   const data = await res.json();

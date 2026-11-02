@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { getDaily } from '@/app/data/weatherApi';
 import ClothesCard from '@/app/@clothes/_components/ClothesCard';
 import { getWeatherCondition } from '@/app/utils/weatherUtils';

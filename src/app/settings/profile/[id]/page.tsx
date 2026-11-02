@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { EditProfile } from '@/app/settings/profile/_components/EditProfile';
 import SettingsHeader from '@/app/components/SettingsHeader';
 import { getProfileById } from '@/app/data/profilesApi';

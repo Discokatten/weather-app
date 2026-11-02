@@ -1,0 +1,12 @@
+pandas
+scikit-learn
+flask
+gunicorn
+flask-cors
+openmeteo-requests
+requests-cache
+retry-requests
+pytest
+pytest-mock
+python-dotenv
+pip-audit

@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import clothes from '@/app/data/clothes.json';
 import { getLayers } from '@/app/utils/clothesUtils';
 import { getSeason } from '@/app/utils/weatherUtils';

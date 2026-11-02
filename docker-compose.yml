@@ -1,0 +1,65 @@
+volumes:
+  app_dev_node_modules:
+  app_next:
+  wardrobe_data:
+
+networks:
+  weather-network:
+
+services:
+  server:
+    build:
+      context: ./src/server
+      dockerfile: Dockerfile
+    container_name: server-container
+    hostname: server
+    networks:
+      - weather-network
+    ports:
+      - '8080:8080'
+    environment:
+      PORT: '8080'
+      WARDROBE_DB: /data/wardrobe.db
+    command: sh -c 'if [ ! -f "$$WARDROBE_DB" ]; then python scripts/seed.py; fi && exec python server.py'
+    volumes:
+      - ./src/server:/server
+      - wardrobe_data:/data
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  app:
+    build:
+      context: .
+      dockerfile: src/app/Dockerfile
+      target: dev
+    container_name: app-container
+    networks:
+      - weather-network
+    ports:
+      - '3000:3000'
+    environment:
+      PORT: '3000'
+      API_URL: http://server:8080
+      NEXT_WATCH_POLLING: 'true'
+    volumes:
+      - .:/app
+      - app_dev_node_modules:/app/node_modules
+      - app_next:/app/.next
+    working_dir: /app
+    command: npm run dev
+    depends_on:
+      server:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false

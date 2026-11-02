@@ -1,5 +1,6 @@
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+import os
 from scripts.clothes_api import get_all_clothing, create_clothing, update_clothing, get_clothing_by_id,delete_clothing
 from scripts.profile_api import get_single_profile, get_all_profiles, create_profile, update_profile, delete_profile
 from utils.validate import validate_item
@@ -7,6 +8,9 @@ from utils.validate import validate_item
 
 app = Flask (__name__)
 CORS(app)
+@app.get("/health")
+def health():
+    return {"status":"ok"}
 
 # clothes api
 @app.route("/api/clothes", methods=['GET'])
@@ -133,5 +137,5 @@ def delete_prof(id: int):
     return jsonify({"message":"deleted","user":profile}), 200
 
 if __name__ == "__main__":
-    app.run(debug = True, host='127.0.0.1', port=8080) 
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))
 

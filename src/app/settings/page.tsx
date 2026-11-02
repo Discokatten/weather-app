@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { getAllClothes } from '@/app/data/clothesApi';
 import { Clothes } from '../interfaces/clothesInterfaces';
 import ClothesCard from '../@clothes/_components/ClothesCard';
