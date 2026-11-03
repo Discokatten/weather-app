@@ -1,41 +1,55 @@
-from flask import Flask, jsonify, request
+from collections.abc import Callable
+
+from flask import Flask, Response, jsonify, request
 from flask_cors import CORS
 import os
 from scripts.clothes_api import get_all_clothing, create_clothing, update_clothing, get_clothing_by_id,delete_clothing
 from scripts.profile_api import get_single_profile, get_all_profiles, create_profile, update_profile, delete_profile
-from scripts.get_weather import get_weather
+from scripts.get_weather import get_current_weather,get_hourly_weather,get_daily_weather
 from utils.validate import validate_item
 
 
-app = Flask (__name__)
+app = Flask(__name__)
 CORS(app)
+
+
 @app.get("/health")
 def health():
-    return {"status":"ok"}
-import requests
-from flask import Flask, jsonify
-
-app = Flask(__name__)
+    return {"status": "ok"}
 
 # weather api
-@app.route('/api/weather', methods=['GET'])
-def weather_endpoint():
+def _weather_response(fetch_weather: Callable[[], object]) -> tuple[Response, int]:
     try:
-        df = get_weather()        
-        # Convert DataFrame to JSON
-        data = df.to_dict(orient="records")
-        return jsonify(data), 200
+        return jsonify(fetch_weather()), 200
+    except Exception:
+        app.logger.exception("Failed to fetch weather data from Open-Meteo")
+        return jsonify({"error": "Weather data is temporarily unavailable"}), 502
 
-    except Exception as e:
-        return jsonify({
-            "error": f"Couldn't fetch weather-data: {str(e)}"
-        }), 500
-    
+
+@app.get("/api/weather/current")
+def current_weather():
+    return _weather_response(get_current_weather)
+
+
+@app.get("/api/weather/hourly")
+def hourly_weather():
+    return _weather_response(get_hourly_weather)
+
+
+@app.get("/api/weather/daily")
+def daily_weather():
+    return _weather_response(get_daily_weather)
+
+
 # clothes api
 @app.route("/api/clothes", methods=['GET'])
 def return_clothes():
-    data = get_all_clothing()
-    return jsonify({'clothes':data}),200 
+    data = get_all_clothing(
+        size=request.args.get("size"),
+        season=request.args.get("season"),
+        weather=request.args.get("weather"),
+    )
+    return jsonify({"clothes": data}), 200
 
 @app.get("/api/clothes/<int:id>")
 def get_one_item(id: int):
@@ -157,4 +171,3 @@ def delete_prof(id: int):
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))
-

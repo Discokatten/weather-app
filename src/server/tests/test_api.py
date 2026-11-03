@@ -89,3 +89,28 @@ def test_get_all_items(client):
             assert response.status_code == 200
             assert "clothes" in response.json
             assert isinstance(response.json["clothes"], list)
+
+
+def test_get_clothes_filters_by_size_season_and_weather(client):
+    matching = {
+        "name": "Rain jacket",
+        "layer": "shell",
+        "type": "jacket",
+        "warmth": 2,
+        "size": "M",
+        "size_system": "alpha",
+        "season": ["spring"],
+        "weather": ["rain"],
+    }
+    non_matching = {
+        **matching,
+        "name": "Summer jacket",
+        "season": ["summer"],
+    }
+    client.post("/api/clothes", json=matching)
+    client.post("/api/clothes", json=non_matching)
+
+    response = client.get("/api/clothes?size=M&season=spring&weather=rain")
+
+    assert response.status_code == 200
+    assert [item["name"] for item in response.json["clothes"]] == ["Rain jacket"]

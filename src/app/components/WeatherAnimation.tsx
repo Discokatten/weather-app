@@ -59,5 +59,5 @@ export default function WeatherAnimation({ weatherCode }: { weatherCode: string 
     snowflake: snowflake,
   }
 
-  return <Image src={weatherCodes[weatherCode]} alt="weather animation" loading="eager" width={300} height={300} />
+  return <Image src={weatherCodes[weatherCode] ?? overcast} alt="weather animation" loading="eager" width={300} height={300} />
 }

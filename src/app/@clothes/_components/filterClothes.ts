@@ -1,10 +1,17 @@
 export const dynamic = 'force-dynamic';
-import clothes from '@/app/data/clothes.json';
+import type {
+  Clothes,
+  ValidWeather,
+} from '@/app/interfaces/clothesInterfaces';
 import { getLayers } from '@/app/utils/clothesUtils';
 import { getSeason } from '@/app/utils/weatherUtils';
 
-export const filterClothes = (temp: number, condition: string | undefined) => {
-  const map = new Map();
+export const filterClothes = (
+  temp: number,
+  condition: ValidWeather | undefined,
+  clothes: Clothes[],
+) => {
+  const map = new Map<Clothes['type'], Clothes>();
   const season = getSeason(temp);
   const layers = getLayers(temp);
 
@@ -12,7 +19,7 @@ export const filterClothes = (temp: number, condition: string | undefined) => {
     .filter((item) => {
       const layerMatch = layers.includes(item.layer);
       const weatherMatch = !condition || item.weather.includes(condition);
-      const seasonMatch = item.season.includes(season);
+      const seasonMatch = season !== '' && item.season.includes(season);
 
       return layerMatch && weatherMatch && seasonMatch;
     })

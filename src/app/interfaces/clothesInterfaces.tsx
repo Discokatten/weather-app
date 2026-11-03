@@ -48,11 +48,11 @@ export type ValidLayers = keyof typeof LAYER_LABELS;
 
 export interface Clothes {
   name: string;
-  weather: ValidWeather[] | [];
+  weather: ValidWeather[];
   id: number;
   type: ValidTypes;
   layer: ValidLayers;
-  season: ValidSeasons[] | [];
+  season: ValidSeasons[];
   warmth: number | string;
   size: ClothesSize | null;
   size_system: ValidSizeSystem | null;

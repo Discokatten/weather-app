@@ -1,21 +1,23 @@
-export const dynamic = 'force-dynamic';
-
-import { getDaily } from '@/app/data/weatherApi';
 import ClothesCard from '@/app/@clothes/_components/ClothesCard';
+import { getAllClothes } from '@/app/data/clothesApi';
 import { getWeatherCondition } from '@/app/utils/weatherUtils';
 import { filterClothes } from './filterClothes';
 
-export default async function ClothesDetails() {
-  const { weatherData } = await getDaily();
+interface SuggestClothesProps {
+  temperature: number | null;
+  precipitationProbability: number | null;
+  rain: number | null;
+}
 
-  const temp = Number(weatherData.tempArray[0].toFixed(1));
-  const precipitationProb = weatherData.precipitationProbArray[0];
-
-  const condition = getWeatherCondition(
-    precipitationProb,
-    weatherData.rainArray[0],
-  );
-  const clothes = filterClothes(temp, condition);
+export default async function SuggestClothes({
+  temperature,
+  precipitationProbability,
+  rain,
+}: SuggestClothesProps) {
+  const condition = getWeatherCondition(precipitationProbability, rain);
+  const inventory = await getAllClothes();
+  const clothes =
+    temperature === null ? [] : filterClothes(temperature, condition, inventory);
 
   return (
     <>

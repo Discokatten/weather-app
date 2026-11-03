@@ -1,26 +1,47 @@
-import {
+import type {
   Clothes,
   ClothesSize,
   ValidSeasons,
   ValidWeather,
 } from '../interfaces/clothesInterfaces';
-// function buildUrl(filters: Filters) {
-//   const params = new URLSearchParams();
-//   if (filters.size) params.set('clothes', String(filters.size));
-//   if (filters.season) params.set('clothes', String(filters.season));
-//   return `/api/products?${params}`;
-// }
 export class ApiError extends Error {
   errors: string[];
-  constructor(errors: string[]) {
-    super('API error');
+  constructor(errors: string[], readonly status?: number) {
+    super(errors.join('\n') || 'Clothes API request failed');
     this.errors = errors;
+    this.name = 'ApiError';
   }
 }
 const BASEURL =
   typeof window === 'undefined'
-    ? `${process.env.API_URL}/api/clothes` // server components: direct to Flask
-    : '/api/clothes'; // browser: through the route handler
+    ? `${(process.env.API_URL || 'http://localhost:8080').replace(/\/+$/, '')}/api/clothes`
+    : '/api/clothes';
+
+async function checkResponse(response: Response): Promise<void> {
+  if (response.ok) return;
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  const errors =
+    typeof payload === 'object' &&
+    payload !== null &&
+    'errors' in payload &&
+    Array.isArray(payload.errors)
+      ? payload.errors.filter((error): error is string => typeof error === 'string')
+      : typeof payload === 'object' &&
+          payload !== null &&
+          'error' in payload &&
+          typeof payload.error === 'string'
+        ? [payload.error]
+        : [`Clothes API request failed (${response.status})`];
+
+  throw new ApiError(errors, response.status);
+}
 
 export const getAllClothes = async (
   size?: ClothesSize,
@@ -29,23 +50,26 @@ export const getAllClothes = async (
 ) => {
   const params = new URLSearchParams();
 
-  if (size) params.set('size', String(size));
-  if (season) params.set('season', String(season));
-  if (weather) params.set('weather', String(weather));
+  if (size !== undefined) params.set('size', String(size));
+  if (season !== undefined) params.set('season', season);
+  if (weather !== undefined) params.set('weather', weather);
 
-  const res = await fetch(`${BASEURL}?${params}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+  const query = params.toString();
+  const res = await fetch(`${BASEURL}${query ? `?${query}` : ''}`, {
+    cache: 'no-store',
+  });
+  await checkResponse(res);
 
-  const data = await res.json();
+  const data: { clothes: Clothes[] } = await res.json();
 
   return data.clothes;
 };
 export const getClothesById = async (id: number): Promise<Clothes> => {
   const res = await fetch(`${BASEURL}/${id}`);
 
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+  await checkResponse(res);
 
-  const data = await res.json();
+  const data: { clothes: Clothes } = await res.json();
   return data.clothes;
 };
 export const createClothes = async (data: Clothes): Promise<void> => {
@@ -55,11 +79,7 @@ export const createClothes = async (data: Clothes): Promise<void> => {
     body: JSON.stringify(data),
   });
 
-  if (!res.ok) {
-    const body = await res.json();
-    throw new ApiError(body.errors ?? [`Något gick fel ${res.status}`]);
-  }
-  return res.json();
+  await checkResponse(res);
 };
 
 export const updateClothes = async (
@@ -72,11 +92,7 @@ export const updateClothes = async (
     body: JSON.stringify(data),
   });
 
-  if (!res.ok) {
-    const body = await res.json();
-    throw new ApiError(body.errors ?? [`Något gick fel ${res.status}`]);
-  }
-  return res.json();
+  await checkResponse(res);
 };
 export const deleteClothes = async (id: number): Promise<void> => {
   const res = await fetch(`${BASEURL}/${id}`, {
@@ -84,10 +100,5 @@ export const deleteClothes = async (id: number): Promise<void> => {
     headers: { 'Content-Type': 'application/json' },
   });
 
-  if (!res.ok) {
-    const body = await res.json();
-    throw new ApiError(body.errors ?? [`Något gick fel ${res.status}`]);
-  }
-
-  return res.json();
+  await checkResponse(res);
 };

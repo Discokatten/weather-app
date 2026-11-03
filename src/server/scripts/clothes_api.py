@@ -1,8 +1,10 @@
+from contextlib import contextmanager
 import os
 from dotenv import load_dotenv
 load_dotenv()
 
 from pathlib import Path
+from collections.abc import Iterator
 BASE_DIR = Path(__file__).parent.parent
 DB_PATH = Path(os.getenv("WARDROBE_DB", BASE_DIR / "wardrobe.db"))
 
@@ -20,21 +22,55 @@ print("Using DB:", DB_PATH)
 # POST nya kläder
 # PUT uppdatera kläder
 
-def get_conn() -> sqlite3.Connection:
+@contextmanager
+def get_conn() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     # safe concurrent reads
-    conn.execute("PRAGMA journal_mode=WAL")   
+    conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
-def get_all_clothing(sort_by: str = "warmth", order: str = "asc") -> list[dict]:
+def get_all_clothing(
+    sort_by: str = "warmth",
+    order: str = "asc",
+    *,
+    size: str | None = None,
+    season: str | None = None,
+    weather: str | None = None,
+) -> list[dict]:
     
     allowed = {"warmth", "name", "type", "layer", "id"}
     sort_by = sort_by if sort_by in allowed else "warmth"
     sort_by = "pk" if sort_by == "id" else sort_by
     order   = "ASC" if order.lower() == "asc" else "DESC"
 
+    conditions = []
+    params = []
+    if size is not None:
+        conditions.append("c.size = ?")
+        params.append(size)
+    if season is not None:
+        conditions.append(
+            "EXISTS (SELECT 1 FROM clothing_season cs_filter "
+            "WHERE cs_filter.clothing_pk = c.pk AND cs_filter.season = ?)"
+        )
+        params.append(season)
+    if weather is not None:
+        conditions.append(
+            "EXISTS (SELECT 1 FROM clothing_weather cw_filter "
+            "WHERE cw_filter.clothing_pk = c.pk AND cw_filter.weather = ?)"
+        )
+        params.append(weather)
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     with get_conn() as conn:
         rows = conn.execute(f"""
             SELECT c.*,
@@ -43,9 +79,10 @@ def get_all_clothing(sort_by: str = "warmth", order: str = "asc") -> list[dict]:
             FROM clothing c
             LEFT JOIN clothing_season  cs ON cs.clothing_pk = c.pk
             LEFT JOIN clothing_weather cw ON cw.clothing_pk = c.pk
+            {where_clause}
             GROUP BY c.pk
             ORDER BY c.{sort_by} {order}
-        """).fetchall()
+        """, params).fetchall()
     return [_row_to_dict(r) for r in rows]
 
 def get_clothing_for(season: str, weather: str = "") -> list[dict]:

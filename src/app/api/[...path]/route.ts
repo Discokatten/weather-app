@@ -5,7 +5,11 @@ type Ctx = { params: Promise<{ path: string[] }> };
 async function proxy(req: Request, { params }: Ctx) {
   const { path } = await params;
   const { search } = new URL(req.url);
-  const target = `${process.env.API_URL}/api/${path.join('/')}${search}`;
+  const apiUrl = (process.env.API_URL || 'http://localhost:8080').replace(
+    /\/+$/,
+    '',
+  );
+  const target = `${apiUrl}/api/${path.join('/')}${search}`;
 
   const headers = new Headers(req.headers);
   headers.delete('host');
