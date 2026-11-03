@@ -11,6 +11,8 @@ services:
     volumes:
       - ./src/server:/server
       - wardrobe_data:/data
+    networks:
+      - app-network
 
   app:
     build:
@@ -23,12 +25,21 @@ services:
     environment:
       PORT: '3000'
       API_URL: http://server:8080
+      NEXT_PUBLIC_API_URL: http://localhost:8080
     volumes:
       - .:/app
       - /app/node_modules
       - /app/.next
     depends_on:
       - server
+    networks:
+      - app-network
+    env_file:
+      - path: .env
 
 volumes:
   wardrobe_data:
+
+networks:
+  app-network:
+    driver: bridge
