@@ -3,6 +3,7 @@ from flask_cors import CORS
 import os
 from scripts.clothes_api import get_all_clothing, create_clothing, update_clothing, get_clothing_by_id,delete_clothing
 from scripts.profile_api import get_single_profile, get_all_profiles, create_profile, update_profile, delete_profile
+from scripts.get_weather import get_weather
 from utils.validate import validate_item
 
 
@@ -11,7 +12,25 @@ CORS(app)
 @app.get("/health")
 def health():
     return {"status":"ok"}
+import requests
+from flask import Flask, jsonify
 
+app = Flask(__name__)
+
+# weather api
+@app.route('/api/weather', methods=['GET'])
+def weather_endpoint():
+    try:
+        df = get_weather()        
+        # Convert DataFrame to JSON
+        data = df.to_dict(orient="records")
+        return jsonify(data), 200
+
+    except Exception as e:
+        return jsonify({
+            "error": f"Couldn't fetch weather-data: {str(e)}"
+        }), 500
+    
 # clothes api
 @app.route("/api/clothes", methods=['GET'])
 def return_clothes():
