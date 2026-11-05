@@ -2,23 +2,56 @@ import { Profile } from '../interfaces/profileInterfaces';
 
 export class ApiError extends Error {
   errors: string[];
-  constructor(errors: string[]) {
-    super('API error');
+  constructor(errors: string[], readonly status?: number) {
+    super(errors.join('\n') || 'Profile API request failed');
     this.errors = errors;
+    this.name = 'ApiError';
   }
 }
 
-const BASEURL = `http://127.0.0.1:8080/api/profile`;
+const BASEURL =
+  typeof window === 'undefined'
+    ? `${(process.env.API_URL || 'http://localhost:8080').replace(/\/+$/, '')}/api/profile`
+    : '/api/profile';
 
-export const getAllProfiles = async () => {
-  const res = await fetch(`${BASEURL}`);
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+async function checkResponse(response: Response): Promise<void> {
+  if (response.ok) return;
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  const errors =
+    typeof payload === 'object' &&
+    payload !== null &&
+    'error' in payload &&
+    typeof payload.error === 'string'
+      ? [payload.error]
+      : [`Profile API request failed (${response.status})`];
+  throw new ApiError(errors, response.status);
+}
+
+export const getAllProfiles = async (accessToken?: string) => {
+  const res = await fetch(`${BASEURL}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    cache: 'no-store',
+  });
+  await checkResponse(res);
   const data = await res.json();
   return data.users;
 };
-export const getProfileById = async (id: number): Promise<Profile> => {
-  const res = await fetch(`${BASEURL}/${id}`);
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+export const getProfileById = async (
+  id: number,
+  accessToken?: string,
+): Promise<Profile> => {
+  const res = await fetch(`${BASEURL}/${id}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    cache: 'no-store',
+  });
+  await checkResponse(res);
   const data = await res.json();
   return data.user;
 };
@@ -29,10 +62,7 @@ export const createProfile = async (profile: Profile): Promise<void> => {
     body: JSON.stringify(profile),
   });
 
-  if (!res.ok) {
-    const data = await res.json();
-    throw new ApiError(data.errors ?? [`Något gick fel ${res.status}`]);
-  }
+  await checkResponse(res);
   return res.json();
 };
 
@@ -46,10 +76,7 @@ export const updateProfile = async (
     body: JSON.stringify(profile),
   });
 
-  if (!res.ok) {
-    const data = await res.json();
-    throw new ApiError(data.errors ?? [`Något gick fel ${res.status}`]);
-  }
+  await checkResponse(res);
   return res.json();
 };
 export const deleteProfile = async (id: number): Promise<void> => {
@@ -58,10 +85,7 @@ export const deleteProfile = async (id: number): Promise<void> => {
     headers: { 'Content-Type': 'application/json' },
   });
 
-  if (!res.ok) {
-    const data = await res.json();
-    throw new ApiError(data.errors ?? [`Något gick fel ${res.status}`]);
-  }
+  await checkResponse(res);
 
   return res.json();
 };

@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import MenuButton from '@/app/components/MenuButton';
+import Menu from '@/app/components/Menu';
 
 export default function NavBar() {
   return (
@@ -17,7 +17,7 @@ export default function NavBar() {
           What to wear today?
         </h1>
       </Link>
-      <MenuButton />
+      <Menu />
     </nav>
   );
 }

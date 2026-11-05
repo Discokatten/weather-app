@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import sqlite3
+from unittest.mock import Mock
 import pytest
 
 os.environ["WARDROBE_DB"] = str(Path(__file__).parent / "test_wardrobe.db")
@@ -46,7 +47,12 @@ def clean_tables():
     yield
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
     app.config["TESTING"] = True
+    monkeypatch.setattr(
+        "utils.auth.requests.get",
+        Mock(return_value=Mock(status_code=200)),
+    )
     with app.test_client() as client:
+        client.environ_base["HTTP_AUTHORIZATION"] = "Bearer test-token"
         yield client

@@ -1,5 +1,5 @@
 import SettingsHeader from '@/app/components/SettingsHeader';
-import { EditProfile } from '@/app/settings/profile/_components/EditProfile';
+import { EditProfile } from '@/app/profile/_components/EditProfile';
 
 export default async function EditUserPage() {
   return (

@@ -13,6 +13,7 @@ import {
 } from '@/app/data/profilesApi';
 import ImagePlaceholder from '@/app/components/ImagePlaceholder';
 import { Confirm } from '@/app/components/Confirm';
+import ApiErrors from '@/app/components/ApiErrors';
 
 export const EditProfile = ({ profile }: { profile?: Profile }) => {
   const router = useRouter();
@@ -110,13 +111,7 @@ export const EditProfile = ({ profile }: { profile?: Profile }) => {
           </span>
         )}
 
-        {apiErrors.length > 0 && (
-          <ul className='text-red-400 text-lg mt-2 space-y-2'>
-            {apiErrors.map((e, i) => (
-              <li key={i}>• {e}</li>
-            ))}
-          </ul>
-        )}
+        <ApiErrors errors={apiErrors} />
 
         <div className='text-green-300 text-xl flex justify-center mt-5'>
           {message}

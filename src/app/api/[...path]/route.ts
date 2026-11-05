@@ -1,3 +1,5 @@
+import { createClient } from '@/app/lib/supabase/server';
+
 export const dynamic = 'force-dynamic';
 
 type Ctx = { params: Promise<{ path: string[] }> };
@@ -13,6 +15,22 @@ async function proxy(req: Request, { params }: Ctx) {
 
   const headers = new Headers(req.headers);
   headers.delete('host');
+  // Weather and clothes reads are public; all other API routes require a session.
+  const isPublicRequest =
+    path[0] === 'weather' ||
+    (path[0] === 'clothes' && req.method === 'GET');
+  if (!isPublicRequest) {
+    headers.delete('authorization');
+    const supabase = await createClient();
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (session?.access_token) {
+      headers.set('authorization', `Bearer ${session.access_token}`);
+    }
+  }
 
   const res = await fetch(target, {
     method: req.method,

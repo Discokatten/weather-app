@@ -5,7 +5,7 @@ import { getAllProfiles } from '@/app/data/profilesApi';
 import { Profile } from '@/app/interfaces/profileInterfaces';
 
 export default async function ProfilePage() {
-  const profiles: Profile[] = await getAllProfiles();
+  // const profiles: Profile[] = await getAllProfiles();
   return (
     <main className='w-full max-w-screen-2xl mx-auto px-4 py-10'>
       <section className='bg-theme-900 rounded-3xl border border-theme-700 p-6 shadow-xl'>
@@ -14,7 +14,7 @@ export default async function ProfilePage() {
           label='Lägg till användare'
           link='/settings/profile/add'
         />
-        <div className='mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4'>
+        {/* <div className='mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4'>
           {profiles.map((profile) => (
             <a
               key={profile.id}
@@ -27,7 +27,7 @@ export default async function ProfilePage() {
               </span>
             </a>
           ))}
-        </div>
+        </div> */}
       </section>
     </main>
   );

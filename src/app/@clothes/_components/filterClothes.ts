@@ -1,8 +1,4 @@
-export const dynamic = 'force-dynamic';
-import type {
-  Clothes,
-  ValidWeather,
-} from '@/app/interfaces/clothesInterfaces';
+import type { Clothes, ValidWeather } from '@/app/interfaces/clothesInterfaces';
 import { getLayers } from '@/app/utils/clothesUtils';
 import { getSeason } from '@/app/utils/weatherUtils';
 

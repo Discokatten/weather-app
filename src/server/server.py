@@ -7,6 +7,7 @@ from scripts.clothes_api import get_all_clothing, create_clothing, update_clothi
 from scripts.profile_api import get_single_profile, get_all_profiles, create_profile, update_profile, delete_profile
 from scripts.get_weather import get_current_weather,get_hourly_weather,get_daily_weather
 from utils.validate import validate_item
+from utils.auth import require_supabase_user
 
 
 app = Flask(__name__)
@@ -14,6 +15,7 @@ CORS(app)
 
 
 @app.get("/health")
+@require_supabase_user
 def health():
     return {"status": "ok"}
 
@@ -59,6 +61,7 @@ def get_one_item(id: int):
     return jsonify({"clothes": item}), 200
 
 @app.post("/api/clothes")
+@require_supabase_user
 def add_clothes():
     body = request.get_json()
     # set missing values
@@ -83,6 +86,7 @@ def add_clothes():
     }), 201
 
 @app.put("/api/clothes/<int:id>")
+@require_supabase_user
 def put_clothing(id: int):
     body = request.get_json()
     body["pk"] = id 
@@ -104,6 +108,7 @@ def put_clothing(id: int):
 
 
 @app.delete("/api/clothes/<int:id>")
+@require_supabase_user
 def delete_item(id: int):
     item = delete_clothing(id)
     if not item:
@@ -113,11 +118,13 @@ def delete_item(id: int):
 
 # profile api
 @app.route("/api/profile")
+@require_supabase_user
 def get_profiles():
     data = get_all_profiles()
     return jsonify({'users':data}),200 
 
 @app.get("/api/profile/<int:id>")
+@require_supabase_user
 def get_one_profile(id:int):
     profile = get_single_profile(id)
     print(profile)
@@ -126,6 +133,7 @@ def get_one_profile(id:int):
     return jsonify({'user':profile}), 200
 
 @app.post("/api/profile")
+@require_supabase_user
 def add_profile():
     body = request.get_json()
     name = body.get("name") if isinstance(body, dict) else None
@@ -144,6 +152,7 @@ def add_profile():
 
     
 @app.put("/api/profile/<int:id>")
+@require_supabase_user
 def put_profile(id: int):
     body = request.get_json()
     name = body.get("name") if isinstance(body, dict) else None
@@ -163,6 +172,7 @@ def put_profile(id: int):
 
 
 @app.delete("/api/profile/<int:id>")
+@require_supabase_user
 def delete_prof(id: int):
     profile = delete_profile(id)
     if not profile:
