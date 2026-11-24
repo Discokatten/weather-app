@@ -5,7 +5,7 @@ from typing import Any
 
 import requests
 from dotenv import load_dotenv
-from flask import current_app, jsonify, request
+from flask import current_app, g, jsonify, request
 
 load_dotenv()
 
@@ -55,6 +55,25 @@ def require_supabase_user(view: Callable[..., Any]) -> Callable[..., Any]:
             )
             return jsonify({"error": "Authentication service is unavailable"}), 503
 
+        g.supabase_access_token = token
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def forward_optional_supabase_token(view: Callable[..., Any]) -> Callable[..., Any]:
+    @wraps(view)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        authorization = request.headers.get("Authorization", "").strip()
+        if not authorization:
+            return view(*args, **kwargs)
+
+        scheme, separator, token = authorization.partition(" ")
+        token = token.strip()
+        if not separator or scheme.lower() != "bearer" or not token:
+            return jsonify({"error": "A valid bearer token is required"}), 401
+
+        g.supabase_access_token = token
         return view(*args, **kwargs)
 
     return wrapped

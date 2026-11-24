@@ -50,6 +50,7 @@ export interface Clothes {
   name: string;
   weather: ValidWeather[];
   id: number;
+  family_id: string | null;
   type: ValidTypes;
   layer: ValidLayers;
   season: ValidSeasons[];

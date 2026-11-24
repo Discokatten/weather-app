@@ -8,7 +8,6 @@
     "start": "next start",
     "lint": "eslint",
     "server": "python src/server/server.py",
-    "seed": "python src/server/scripts/seed.py",
     "test": "vitest"
   },
   "dependencies": {

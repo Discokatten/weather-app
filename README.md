@@ -57,7 +57,7 @@ Projektet är tänkt att byggas ut med mer funktionalitet.
 - [Python](https://www.python.org/)
 - [Flask](https://flask.palletsprojects.com/en/stable/)
 - [Scikit](https://scikit-learn.org/)
-- [SQLite3](https://sqlite.org/)
+- [Supabase](https://supabase.com/docs)
 - [TypeScript](https://www.typescriptlang.org/)
 - [Tailwind CSS](https://tailwindcss.com/)
 - [Wave](https://wave.webaim.org/)
@@ -89,17 +89,24 @@ source venv/bin/activate
 python -m venv venv
 venv\Scripts\activate
 
-# Installera beroenden
-pip install -r requirements.txt
+# Konfigurera NEXT_PUBLIC_SUPABASE_URL och
+# NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY i rotens .env
+# Compose skickar dessa vidare till Flask som SUPABASE_URL
+# och SUPABASE_PUBLISHABLE_KEY.
 
-# Skapa och seeda databasen
-npm run seed
+# Installera backend-beroenden
+pip install -r src/server/requirements.txt
 
 # Starta utvecklingsserver
-npm run dev
-npm run server
+docker compose up --build
 
 ```
+
+Backendens Flask-API läser och skriver kläddata via Supabase REST/Data API,
+med den inloggade användarens token så att Supabase RLS-policies gäller.
+Databasens tabeller ska redan finnas i Supabase; ingen lokal databasimport
+behövs. För publik klädläsning behövs en SELECT-policy för
+`anon`; skrivning och ändring kräver lämpliga policies för `authenticated`.
 
 ## API-testning
 

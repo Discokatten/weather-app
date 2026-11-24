@@ -1,42 +1,11 @@
-from contextlib import contextmanager
-import os
-from dotenv import load_dotenv
-load_dotenv()
+from typing import Any
 
-from pathlib import Path
-from collections.abc import Iterator
-BASE_DIR = Path(__file__).parent.parent
-DB_PATH = Path(os.getenv("WARDROBE_DB", BASE_DIR / "wardrobe.db"))
+from utils.supabase_api import request_table
 
-import sqlite3
+_CLOTHING_SELECT = (
+    "*,clothing_season(season),clothing_weather(weather)"
+)
 
-
-# DB_PATH = BASE_DIR / "wardrobe.db"
-print("Using DB:", DB_PATH)
-# Predict clothes, modellen hämtar current weather och kör predict
-
-# GET säsong
-# GET storlek
-# GET rain/wind/snow
-# GET alla kläder
-# POST nya kläder
-# PUT uppdatera kläder
-
-@contextmanager
-def get_conn() -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    # safe concurrent reads
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 def get_all_clothing(
     sort_by: str = "warmth",
@@ -45,150 +14,209 @@ def get_all_clothing(
     size: str | None = None,
     season: str | None = None,
     weather: str | None = None,
-) -> list[dict]:
-    
+) -> list[dict[str, Any]]:
     allowed = {"warmth", "name", "type", "layer", "id"}
-    sort_by = sort_by if sort_by in allowed else "warmth"
-    sort_by = "pk" if sort_by == "id" else sort_by
-    order   = "ASC" if order.lower() == "asc" else "DESC"
+    sort_column = sort_by if sort_by in allowed else "warmth"
+    if sort_column == "id":
+        sort_column = "pk"
+    sort_order = "asc" if order.lower() == "asc" else "desc"
 
-    conditions = []
-    params = []
+    select = _CLOTHING_SELECT
+    params = {
+        "select": select,
+        "order": f"{sort_column}.{sort_order}",
+    }
     if size is not None:
-        conditions.append("c.size = ?")
-        params.append(size)
+        params["size"] = f"eq.{size}"
     if season is not None:
-        conditions.append(
-            "EXISTS (SELECT 1 FROM clothing_season cs_filter "
-            "WHERE cs_filter.clothing_pk = c.pk AND cs_filter.season = ?)"
+        select = select.replace(
+            "clothing_season(season)",
+            "clothing_season!inner(season)",
         )
-        params.append(season)
+        params["select"] = select
+        params["clothing_season.season"] = f"eq.{season}"
     if weather is not None:
-        conditions.append(
-            "EXISTS (SELECT 1 FROM clothing_weather cw_filter "
-            "WHERE cw_filter.clothing_pk = c.pk AND cw_filter.weather = ?)"
+        select = select.replace(
+            "clothing_weather(weather)",
+            "clothing_weather!inner(weather)",
         )
-        params.append(weather)
+        params["select"] = select
+        params["clothing_weather.weather"] = f"eq.{weather}"
 
-    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-    with get_conn() as conn:
-        rows = conn.execute(f"""
-            SELECT c.*,
-                   GROUP_CONCAT(DISTINCT cs.season)  AS seasons,
-                   GROUP_CONCAT(DISTINCT cw.weather) AS weathers
-            FROM clothing c
-            LEFT JOIN clothing_season  cs ON cs.clothing_pk = c.pk
-            LEFT JOIN clothing_weather cw ON cw.clothing_pk = c.pk
-            {where_clause}
-            GROUP BY c.pk
-            ORDER BY c.{sort_by} {order}
-        """, params).fetchall()
-    return [_row_to_dict(r) for r in rows]
-
-def get_clothing_for(season: str, weather: str = "") -> list[dict]:
-    # Find clothes by season or weather-tag
-    query  = """
-        SELECT c.*,
-               GROUP_CONCAT(DISTINCT cs.season)  AS seasons,
-               GROUP_CONCAT(DISTINCT cw.weather) AS weathers
-        FROM clothing c
-        JOIN clothing_season cs ON cs.clothing_pk = c.pk
-        LEFT JOIN clothing_weather cw ON cw.clothing_pk = c.pk
-        WHERE cs.season = ?
-    """
-    params: list = [season]
-
-    if weather:
-        query += " AND cw.weather = ?"
-        params.append(weather)
-
-    query += " GROUP BY c.pk ORDER BY c.warmth DESC"
-
-    with get_conn() as conn:
-        rows = conn.execute(query, params).fetchall()
-    return [_row_to_dict(r) for r in rows]
+    rows = request_table("clothing", "GET", params=params)
+    return [_row_to_dict(row) for row in rows]
 
 
-def get_clothing_by_id(pk: int) -> dict | None:
-    with get_conn() as conn:
-        row = conn.execute("""
-            SELECT c.*,
-                   GROUP_CONCAT(DISTINCT cs.season)  AS seasons,
-                   GROUP_CONCAT(DISTINCT cw.weather) AS weathers
-            FROM clothing c
-            LEFT JOIN clothing_season  cs ON cs.clothing_pk = c.pk
-            LEFT JOIN clothing_weather cw ON cw.clothing_pk = c.pk
-            WHERE c.pk = ?
-            GROUP BY c.pk
-        """, (pk,)).fetchone()
-    return _row_to_dict(row) if row else None
+def get_clothing_for(season: str, weather: str = "") -> list[dict[str, Any]]:
+    return get_all_clothing(
+        sort_by="warmth",
+        order="desc",
+        season=season,
+        weather=weather or None,
+    )
 
-def update_clothing(item: dict) -> int:
-    with get_conn() as conn:
-        conn.execute("""
-            INSERT INTO clothing (pk, name, type, layer, warmth, size, size_system)
-            VALUES (:pk, :name, :type, :layer, :warmth, :size, :size_system)
-            ON CONFLICT(pk) DO UPDATE SET
-                name        = excluded.name,
-                type        = excluded.type,
-                layer       = excluded.layer,
-                warmth      = excluded.warmth,
-                size        = excluded.size,
-                size_system = excluded.size_system
-        """, item)
-        pk = item["pk"]
 
-        conn.execute("DELETE FROM clothing_season  WHERE clothing_pk = ?", (pk,))
-        conn.execute("DELETE FROM clothing_weather WHERE clothing_pk = ?", (pk,))
+def recommend_clothing(
+    temperature: float,
+    precipitation_probability: float | None,
+    rain: float | None,
+    clothes: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    season = (
+        "winter"
+        if temperature <= 0
+        else "autumn"
+        if temperature < 10
+        else "spring"
+        if temperature < 20
+        else "summer"
+    )
+    if temperature >= 20:
+        layers = {"none", "shoe"}
+    elif temperature >= 15:
+        layers = {"light", "shoe"}
+    elif temperature >= 10:
+        layers = {"mid", "shoe"}
+    elif temperature >= 5:
+        layers = {"shell", "mid", "hat", "mittens", "shoe"}
+    elif temperature >= 0:
+        layers = {"shell", "mid", "hat", "mittens", "shoe", "wool"}
+    elif temperature > -5:
+        layers = {"mid", "shell", "hat", "mittens", "shoe"}
+    else:
+        layers = {"wool", "mid", "shell", "hat", "mittens", "shoe"}
 
-        for s in item.get("season", []):
-            conn.execute("INSERT INTO clothing_season VALUES (?,?)", (pk, s))
-        for w in item.get("weather", []):
-            conn.execute("INSERT INTO clothing_weather VALUES (?,?)", (pk, w))
+    condition = None
+    if precipitation_probability is not None and rain is not None:
+        if precipitation_probability > 50:
+            condition = "rain" if rain > 1 else "snow"
 
-        conn.commit()
+    matches = [
+        item
+        for item in clothes
+        if item["layer"] in layers
+        and season in item["season"]
+        and (condition is None or condition in item["weather"])
+    ]
+    matches.sort(key=lambda item: len(item["season"]))
+
+    by_type: dict[str, dict[str, Any]] = {}
+    for item in matches:
+        by_type.setdefault(item["type"], item)
+    return list(by_type.values())
+
+
+def get_clothing_by_id(pk: int) -> dict[str, Any] | None:
+    rows = request_table(
+        "clothing",
+        "GET",
+        params={
+            "select": _CLOTHING_SELECT,
+            "pk": f"eq.{pk}",
+            "limit": "1",
+        },
+    )
+    return _row_to_dict(rows[0]) if rows else None
+
+
+def create_clothing(
+    item: dict[str, Any],
+    *,
+    api_key: str | None = None,
+) -> int:
+    payload = _clothing_fields(item)
+    rows = request_table(
+        "clothing",
+        "POST",
+        params={"select": "pk"},
+        payload=payload,
+        prefer="return=representation",
+        api_key=api_key,
+    )
+    pk = rows[0]["pk"]
+    _replace_tags(
+        pk,
+        item.get("season", []),
+        item.get("weather", []),
+        api_key=api_key,
+    )
+    return pk
+
+
+def update_clothing(item: dict[str, Any]) -> int:
+    pk = item["pk"]
+    request_table(
+        "clothing",
+        "POST",
+        params={"on_conflict": "pk"},
+        payload={**_clothing_fields(item), "pk": pk},
+        prefer="resolution=merge-duplicates,return=minimal",
+    )
+    _replace_tags(pk, item.get("season", []), item.get("weather", []))
     return pk
 
 
 def delete_clothing(pk: int) -> bool:
-    with get_conn() as conn:
-        row = conn.execute(
-            "SELECT pk FROM clothing WHERE pk = ?", (pk,)
-        ).fetchone()
-        if not row:
-            return False
-        pk = row["pk"]
-        conn.execute("DELETE FROM clothing_season  WHERE clothing_pk = ?", (pk,))
-        conn.execute("DELETE FROM clothing_weather WHERE clothing_pk = ?", (pk,))
-        conn.execute("DELETE FROM clothing WHERE pk = ?", (pk,))
-        conn.commit()
-    return True
+    rows = request_table(
+        "clothing",
+        "DELETE",
+        params={"pk": f"eq.{pk}", "select": "pk"},
+        prefer="return=representation",
+    )
+    return bool(rows)
 
 
-def create_clothing(item: dict) -> int:
-    with get_conn() as conn:
-        try:
-            cur = conn.execute("""
-                INSERT INTO clothing (name, type, layer, warmth, size, size_system)
-                VALUES (:name, :type, :layer, :warmth, :size, :size_system)
-            """, item)
-        except sqlite3.IntegrityError as e:
-            raise ValueError(f"Couldn't create item: {e}")
-        
-        pk = cur.lastrowid
-        for s in item.get("season", []):
-            conn.execute("INSERT INTO clothing_season VALUES (?,?)", (pk, s))
-        for w in item.get("weather", []):
-            conn.execute("INSERT INTO clothing_weather VALUES (?,?)", (pk, w))
-        conn.commit()
-        
-        return pk
+def _replace_tags(
+    pk: int,
+    seasons: list[str],
+    weather: list[str],
+    *,
+    api_key: str | None = None,
+) -> None:
+    for table, field in (
+        ("clothing_season", "season"),
+        ("clothing_weather", "weather"),
+    ):
+        request_table(
+            table,
+            "DELETE",
+            params={"clothing_pk": f"eq.{pk}"},
+            api_key=api_key,
+        )
+        values = seasons if field == "season" else weather
+        if values:
+            request_table(
+                table,
+                "POST",
+                payload=[
+                    {"clothing_pk": pk, field: value} for value in values
+                ],
+                api_key=api_key,
+            )
 
-def _row_to_dict(row: sqlite3.Row) -> dict:
-    d = dict(row)
-    d["id"] = d.pop("pk")
-    d["season"]  = d["seasons"].split(",") if d.get("seasons") else []
-    d["weather"] = d["weathers"].split(",") if d.get("weathers") else []
-    d.pop("seasons", None)
-    d.pop("weathers", None)
-    return d
+
+def _clothing_fields(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        field: item.get(field)
+        for field in (
+            "name",
+            "type",
+            "layer",
+            "warmth",
+            "size",
+            "size_system",
+            "family_id",
+        )
+    }
+
+
+def _row_to_dict(row: dict[str, Any]) -> dict[str, Any]:
+    result = dict(row)
+    result["id"] = result.pop("pk")
+    result["season"] = [
+        tag["season"] for tag in result.pop("clothing_season", [])
+    ]
+    result["weather"] = [
+        tag["weather"] for tag in result.pop("clothing_weather", [])
+    ]
+    return result

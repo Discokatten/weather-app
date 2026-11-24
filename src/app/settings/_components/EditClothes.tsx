@@ -2,6 +2,7 @@
 import { useForm } from 'react-hook-form';
 import { LAYERS, SEASONS, TYPES, WARMTH, WEATHER } from '@/app/lib/consts';
 import { Clothes } from '@/app/interfaces/clothesInterfaces';
+import { createClient } from '@/app/lib/supabase/client';
 import {
   ApiError,
   createClothes,
@@ -11,9 +12,14 @@ import {
 import { Confirm } from '@/app/components/Confirm';
 import { useRouter } from 'next/navigation';
 import ImagePlaceholder from '@/app/components/ImagePlaceholder';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { capitalize } from '@/app/utils/pageUtils';
 import ApiErrors from '@/app/components/ApiErrors';
+
+interface FamilyOption {
+  id: string;
+  name: string;
+}
 
 export const EditClothes = ({ item }: { item?: Clothes }) => {
   const router = useRouter();
@@ -21,8 +27,73 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
   const [apiErrors, setApiErrors] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [family, setFamily] = useState<FamilyOption | null>(null);
+  const [familyError, setFamilyError] = useState('');
+  const [familyLoading, setFamilyLoading] = useState(true);
 
   const itemName = capitalize(item?.name);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadFamilies = async () => {
+      const supabase = createClient();
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) {
+        if (!cancelled) {
+          setFamilyError(userError.message);
+          setFamilyLoading(false);
+        }
+        return;
+      }
+
+      if (!user) {
+        if (!cancelled) {
+          setFamilyError('Logga in för att fortsätta.');
+          setFamilyLoading(false);
+        }
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('family_members')
+        .select('family:families(id,name)')
+        .eq('user_id', user.id);
+
+      if (cancelled) return;
+
+      if (error) {
+        setFamilyError(error.message);
+        setFamilyLoading(false);
+        return;
+      }
+
+      const myFamilies = (data ?? []).flatMap(
+        (membership) => membership.family ?? [],
+      );
+      if (myFamilies.length !== 1) {
+        setFamilyError(
+          myFamilies.length === 0
+            ? 'Ditt konto är inte kopplat till någon familj. Kontrollera familjekopplingen som skapas vid registrering.'
+            : 'Ditt konto är kopplat till flera familjer. Kontakta support innan du lägger till plagg.',
+        );
+        setFamilyLoading(false);
+        return;
+      }
+
+      setFamily(myFamilies[0]);
+      setFamilyLoading(false);
+    };
+
+    void loadFamilies();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleDelete = async () => {
     if (!item?.id) return;
@@ -84,6 +155,14 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
       data.size_system = isNaN(Number(data.size)) ? 'alpha' : 'numeric';
     }
 
+    const familyId = item?.family_id ?? family?.id;
+    if (!familyId) {
+      setFamilyError('Välj en familj innan du sparar plagget.');
+      return;
+    }
+
+    data.family_id = familyId;
+
     // Update if existing, else create
     try {
       if (item?.id) {
@@ -107,11 +186,38 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
     }
   };
 
+  if (item && !item.family_id) {
+    return (
+      <div
+        className='bg-theme-700 border max-w-250 border-theme-600 rounded-3xl mr-auto ml-auto p-8 text-white shadow-lg'
+        role='status'
+      >
+        <p>
+          Det här plagget tillhör den offentliga katalogen och kan inte
+          redigeras här.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className='bg-theme-700 border max-w-250 border-theme-600 rounded-3xl mr-auto ml-auto p-8 text-white shadow-lg'>
       <ImagePlaceholder />
 
       <form onSubmit={handleSubmit(onSubmit)} className='grid gap-6 text-lg'>
+        {!item && (
+          <div className='grid gap-2'>
+            <span className='text-xl font-semibold'>Familj</span>
+            {familyLoading && <p>Laddar familjer...</p>}
+            {familyError && (
+              <p className='text-theme-orange text-sm' role='alert'>
+                {familyError}
+              </p>
+            )}
+            {family && <p>{family.name}</p>}
+          </div>
+        )}
+
         <label htmlFor='name' className='sr-only'>
           Namn på plagget
         </label>
@@ -242,7 +348,10 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
         <button
           className='w-70 rounded-3xl mr-auto ml-auto bg-theme-blue-700 py-4 text-xl font-semibold transition hover:bg-theme-blue-500 disabled:bg-theme-300 disabled:text-gray-700'
           type='submit'
-          disabled={!isValid}
+          disabled={
+            !isValid ||
+            (!item && (familyLoading || !family || Boolean(familyError)))
+          }
         >
           Spara
         </button>

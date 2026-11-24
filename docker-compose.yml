@@ -7,12 +7,11 @@ services:
     environment:
       PORT: '8080'
       HOME: /tmp
-      WARDROBE_DB: /data/wardrobe.db
       SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+      env_file: './env'
     volumes:
       - ./src/server:/server
-      - wardrobe_data:/data
     networks:
       - app-network
 
@@ -28,6 +27,9 @@ services:
       PORT: '3000'
       API_URL: http://server:8080
       NEXT_PUBLIC_API_URL: http://localhost:8080
+      env_file: './env'
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
     volumes:
       - .:/app
       - /app/node_modules
@@ -36,11 +38,6 @@ services:
       - server
     networks:
       - app-network
-    env_file:
-      - path: .env
-
-volumes:
-  wardrobe_data:
 
 networks:
   app-network:

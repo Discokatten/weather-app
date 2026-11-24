@@ -1,17 +1,44 @@
 from collections.abc import Callable
-
+import math
 from flask import Flask, Response, jsonify, request
 from flask_cors import CORS
 import os
-from scripts.clothes_api import get_all_clothing, create_clothing, update_clothing, get_clothing_by_id,delete_clothing
+from uuid import UUID
+from scripts.clothes_api import (
+    create_clothing,
+    delete_clothing,
+    get_all_clothing,
+    get_clothing_by_id,
+    recommend_clothing,
+    update_clothing,
+)
 from scripts.profile_api import get_single_profile, get_all_profiles, create_profile, update_profile, delete_profile
 from scripts.get_weather import get_current_weather,get_hourly_weather,get_daily_weather
 from utils.validate import validate_item
-from utils.auth import require_supabase_user
-
+from utils.auth import forward_optional_supabase_token, require_supabase_user
+from utils.supabase_api import SupabaseApiError
+from scripts.family_api import (
+    accept_family_invite,
+    create_family,
+    create_family_invite,
+    list_families,
+    list_family_activity,
+    list_family_members,
+    set_family_member_role,
+)
 
 app = Flask(__name__)
 CORS(app)
+
+
+def _optional_float_arg(name: str) -> float | None:
+    value = request.args.get(name)
+    return float(value) if value is not None else None
+
+
+@app.errorhandler(SupabaseApiError)
+def handle_supabase_api_error(error: SupabaseApiError):
+    return jsonify({"error": str(error)}), error.status_code
 
 
 @app.get("/health")
@@ -45,6 +72,7 @@ def daily_weather():
 
 # clothes api
 @app.route("/api/clothes", methods=['GET'])
+@forward_optional_supabase_token
 def return_clothes():
     data = get_all_clothing(
         size=request.args.get("size"),
@@ -53,7 +81,50 @@ def return_clothes():
     )
     return jsonify({"clothes": data}), 200
 
+
+@app.get("/api/clothes/recommendations")
+@forward_optional_supabase_token
+def return_clothing_recommendations():
+    temperature_value = request.args.get("temperature")
+    if temperature_value is None:
+        return jsonify({"clothes": []}), 200
+
+    try:
+        temperature = float(temperature_value)
+        precipitation_probability = _optional_float_arg(
+            "precipitation_probability"
+        )
+        rain = _optional_float_arg("rain")
+    except ValueError:
+        return jsonify({"error": "Weather values must be valid numbers"}), 400
+
+    if not all(
+        math.isfinite(value)
+        for value in (temperature, precipitation_probability, rain)
+        if value is not None
+    ):
+        return jsonify({"error": "Weather values must be finite numbers"}), 400
+    if (
+        precipitation_probability is not None
+        and not 0 <= precipitation_probability <= 100
+    ):
+        return jsonify(
+            {"error": "Precipitation probability must be between 0 and 100"}
+        ), 400
+    if rain is not None and rain < 0:
+        return jsonify({"error": "Rain amount cannot be negative"}), 400
+
+    clothes = recommend_clothing(
+        temperature,
+        precipitation_probability,
+        rain,
+        get_all_clothing(),
+    )
+    return jsonify({"clothes": clothes}), 200
+
+
 @app.get("/api/clothes/<int:id>")
+@forward_optional_supabase_token
 def get_one_item(id: int):
     item = get_clothing_by_id(id)
     if not item:
@@ -135,16 +206,19 @@ def get_one_profile(id:int):
 @app.post("/api/profile")
 @require_supabase_user
 def add_profile():
+    
     body = request.get_json()
     name = body.get("name") if isinstance(body, dict) else None
+    family_id = body.get("family_id") if isinstance(body, dict) else None
 
     if not name:
         return jsonify({"error": "Name is required"}), 400
 
     try:
-        profile = create_profile(name)
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 409
+        family_id = str(UUID(family_id))
+        profile = create_profile(name.strip(), family_id)
+    except (TypeError, ValueError):
+         return jsonify({"error": "A valid family_id is required"}), 400
 
     return jsonify({
         "user": profile
@@ -178,6 +252,83 @@ def delete_prof(id: int):
     if not profile:
         return jsonify({"error": "Not found"}), 404
     return jsonify({"message":"deleted","user":profile}), 200
+
+# family
+
+@app.get("/api/families")
+@require_supabase_user
+def get_families():
+    return jsonify({"families": list_families()}), 200
+
+
+@app.post("/api/families")
+@require_supabase_user
+def post_family():
+    body = request.get_json(silent=True)
+    name = body.get("name") if isinstance(body, dict) else None
+
+    if not isinstance(name, str) or not name.strip():
+        return jsonify({"error": "Family name is required"}), 400
+
+    family_id = create_family(name.strip())
+    return jsonify({"family_id": family_id}), 201
+
+
+@app.get("/api/families/<uuid:family_id>/members")
+@require_supabase_user
+def get_family_members(family_id):
+    return jsonify({
+        "members": list_family_members(str(family_id)),
+    }), 200
+
+
+@app.get("/api/families/<uuid:family_id>/activity")
+@require_supabase_user
+def get_family_activity(family_id):
+    return jsonify({
+        "activity": list_family_activity(str(family_id)),
+    }), 200
+
+
+@app.post("/api/families/<uuid:family_id>/invites")
+@require_supabase_user
+def post_family_invite(family_id):
+    body = request.get_json(silent=True)
+    email = body.get("email") if isinstance(body, dict) else None
+
+    if not isinstance(email, str) or "@" not in email or " " in email:
+        return jsonify({"error": "A valid email is required"}), 400
+
+    invite = create_family_invite(str(family_id), email)
+    return jsonify(invite), 201
+
+
+@app.post("/api/family-invites/accept")
+@require_supabase_user
+def post_accept_family_invite():
+    body = request.get_json(silent=True)
+    code = body.get("code") if isinstance(body, dict) else None
+
+    if not isinstance(code, str) or not code:
+        return jsonify({"error": "Invite code is required"}), 400
+
+    family_id = accept_family_invite(code)
+    return jsonify({"family_id": family_id}), 200
+
+
+@app.patch("/api/families/<uuid:family_id>/members/<uuid:user_id>")
+@require_supabase_user
+def patch_family_member_role(family_id, user_id):
+    body = request.get_json(silent=True)
+    role = body.get("role") if isinstance(body, dict) else None
+
+    if role not in {"admin", "member"}:
+        return jsonify({"error": "Role must be admin or member"}), 400
+
+    set_family_member_role(str(family_id), str(user_id), role)
+    return jsonify({"message": "Role updated"}), 200
+
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))

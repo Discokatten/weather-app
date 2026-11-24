@@ -1,7 +1,5 @@
 import ClothesCard from '@/app/@clothes/_components/ClothesCard';
-import { getAllClothes } from '@/app/data/clothesApi';
-import { getWeatherCondition } from '@/app/utils/weatherUtils';
-import { filterClothes } from './filterClothes';
+import { getClothingRecommendationsForCurrentUser } from '@/app/data/clothesServerApi';
 
 interface SuggestClothesProps {
   temperature: number | null;
@@ -14,10 +12,11 @@ export default async function SuggestClothes({
   precipitationProbability,
   rain,
 }: SuggestClothesProps) {
-  const condition = getWeatherCondition(precipitationProbability, rain);
-  const inventory = await getAllClothes();
-  const clothes =
-    temperature === null ? [] : filterClothes(temperature, condition, inventory);
+  const clothes = await getClothingRecommendationsForCurrentUser(
+    temperature,
+    precipitationProbability,
+    rain,
+  );
 
   return (
     <>

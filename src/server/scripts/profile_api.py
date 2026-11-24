@@ -1,61 +1,59 @@
-import os
-from dotenv import load_dotenv
-load_dotenv()
+from typing import Any
 
-from pathlib import Path
-BASE_DIR = Path(__file__).parent.parent
-DB_PATH = Path(os.getenv("WARDROBE_DB", BASE_DIR / "wardrobe.db"))
+from utils.supabase_api import request_table
 
-import sqlite3
 
-def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
-
-def get_all_profiles() -> list[dict]:
-    with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM profile").fetchall()
+def get_all_profiles() -> list[dict[str, Any]]:
+    rows = request_table(
+        "profile",
+        "GET",
+        params={"select": "*", "order": "pk.asc"},
+    )
     return [_row_to_dict(row) for row in rows]
 
 
-def get_single_profile(id: int) -> dict | None:
-    with get_conn() as conn:
-        row = conn.execute(
-            "SELECT * FROM profile WHERE pk = ?", (id,)
-        ).fetchone()
-    return _row_to_dict(row) if row else None
+def get_single_profile(profile_id: int) -> dict[str, Any] | None:
+    rows = request_table(
+        "profile",
+        "GET",
+        params={"select": "*", "pk": f"eq.{profile_id}", "limit": "1"},
+    )
+    return _row_to_dict(rows[0]) if rows else None
 
-def create_profile(name: str) -> dict:
-    with get_conn() as conn:
-        try:
-            cur = conn.execute(
-                "INSERT INTO profile (name) VALUES (?)", (name,)
-            )
-            id = cur.lastrowid
-        except sqlite3.IntegrityError as e:
-            raise ValueError(f"Couldn't create item: {e}")
-    return get_single_profile(id)
 
-def update_profile(id: int, name: str) -> dict | None:
-    with get_conn() as conn:
-        conn.execute(
-            "UPDATE profile SET name = ? WHERE pk = ?", (name, id)
-        )
-        conn.commit()
+def create_profile(name: str, family_id: str) -> dict[str, Any]:
+    rows = request_table(
+        "profile",
+        "POST",
+        params={"select": "*"},
+        payload={"name": name, "family_id": family_id},
+        prefer="return=representation",
+    )
+    return _row_to_dict(rows[0])
 
-    return get_single_profile(id)
 
-def delete_profile(id: int) -> bool:
-    with get_conn() as conn:
-        conn.execute("DELETE FROM profile WHERE pk = ?", (id,))
-        conn.commit()
+def update_profile(profile_id: int, name: str) -> dict[str, Any] | None:
+    rows = request_table(
+        "profile",
+        "PATCH",
+        params={"pk": f"eq.{profile_id}", "select": "*"},
+        payload={"name": name},
+        prefer="return=representation",
+    )
+    return _row_to_dict(rows[0]) if rows else None
 
-    return True
 
-def _row_to_dict(row: sqlite3.Row) -> dict:
-    d = dict(row)
-    d["id"] = d.pop("pk")
-    return d
+def delete_profile(profile_id: int) -> bool:
+    rows = request_table(
+        "profile",
+        "DELETE",
+        params={"pk": f"eq.{profile_id}", "select": "pk"},
+        prefer="return=representation",
+    )
+    return bool(rows)
+
+
+def _row_to_dict(row: dict[str, Any]) -> dict[str, Any]:
+    profile = dict(row)
+    profile["id"] = profile.pop("pk")
+    return profile

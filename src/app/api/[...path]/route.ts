@@ -15,10 +15,8 @@ async function proxy(req: Request, { params }: Ctx) {
 
   const headers = new Headers(req.headers);
   headers.delete('host');
-  // Weather and clothes reads are public; all other API routes require a session.
-  const isPublicRequest =
-    path[0] === 'weather' ||
-    (path[0] === 'clothes' && req.method === 'GET');
+  // Weather is public; clothing reads are public but may also use a session.
+  const isPublicRequest = path[0] === 'weather';
   if (!isPublicRequest) {
     headers.delete('authorization');
     const supabase = await createClient();

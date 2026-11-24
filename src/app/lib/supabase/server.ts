@@ -27,3 +27,14 @@ export async function createClient() {
     },
   );
 }
+
+export async function getAccessToken(): Promise<string | undefined> {
+  const supabase = await createClient();
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+
+  if (error) throw error;
+  return session?.access_token;
+}

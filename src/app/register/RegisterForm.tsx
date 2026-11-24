@@ -53,6 +53,7 @@ export default function RegisterForm() {
             first_name: firstName,
             last_name: lastName,
             full_name: `${firstName} ${lastName}`,
+            family_name: lastName,
           },
         },
       });

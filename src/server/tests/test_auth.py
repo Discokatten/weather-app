@@ -118,6 +118,32 @@ def test_clothes_reads_remain_public(client, monkeypatch):
     assert item_response.status_code == 200
 
 
+def test_clothes_reads_forward_optional_bearer_token(
+    client, monkeypatch, mocker
+):
+    from scripts.clothes_api import get_all_clothing
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
+    monkeypatch.setattr(server, "get_all_clothing", get_all_clothing)
+    response = mocker.Mock(ok=True, content=b"[]")
+    response.json.return_value = []
+    send = mocker.patch(
+        "utils.supabase_api.requests.request",
+        return_value=response,
+    )
+
+    result = client.get(
+        "/api/clothes",
+        headers={"Authorization": "Bearer family-user-token"},
+    )
+
+    assert result.status_code == 200
+    assert send.call_args.kwargs["headers"]["Authorization"] == (
+        "Bearer family-user-token"
+    )
+
+
 @pytest.mark.parametrize(
     ("path", "getter"),
     [

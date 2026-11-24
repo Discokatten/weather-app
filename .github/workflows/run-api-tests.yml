@@ -47,11 +47,6 @@ jobs:
           cache: 'npm'
       - run: npm ci
 
-      # Seed db
-      - run: .venv/bin/python src/server/scripts/seed.py
-        env:
-          HOME: /root
-
       # Install Postman CLI
       - name: Install Postman CLI
         run: |
