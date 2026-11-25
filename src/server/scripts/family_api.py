@@ -2,6 +2,13 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from uuid import UUID
+
+from supabase_types import (
+    PublicFamilies,
+    PublicFamilyActivity,
+    PublicFamilyMembers,
+)
 
 from utils.supabase_api import request_table
 
@@ -11,32 +18,49 @@ def _rpc(name: str, payload: dict[str, Any]) -> Any:
 
 
 def list_families() -> list[dict[str, Any]]:
-    return request_table(
+    rows = request_table(
         "families",
         "GET",
-        params={"select": "id,name,created_at", "order": "created_at.asc"},
+        params={
+            "select": "id,name,created_at,created_by",
+            "order": "created_at.asc",
+        },
     )
+    return [
+        PublicFamilies.model_validate(row).model_dump(
+            mode="json",
+            include={"id", "name", "created_at"},
+        )
+        for row in rows
+    ]
 
 
 def list_family_members(family_id: str) -> list[dict[str, Any]]:
-    return request_table(
+    rows = request_table(
         "family_members",
         "GET",
         params={
-            "select": "user_id,member_role,joined_at",
+            "select": "family_id,user_id,member_role,joined_at",
             "family_id": f"eq.{family_id}",
             "order": "joined_at.asc",
         },
     )
+    return [
+        PublicFamilyMembers.model_validate(row).model_dump(
+            mode="json",
+            include={"user_id", "member_role", "joined_at"},
+        )
+        for row in rows
+    ]
 
 
 def list_family_activity(family_id: str) -> list[dict[str, Any]]:
-    return request_table(
+    rows = request_table(
         "family_activity",
         "GET",
         params={
             "select": (
-                "actor_id,action,entity_type,entity_id,"
+                "id,family_id,actor_id,action,entity_type,entity_id,"
                 "before_data,after_data,occurred_at"
             ),
             "family_id": f"eq.{family_id}",
@@ -44,13 +68,28 @@ def list_family_activity(family_id: str) -> list[dict[str, Any]]:
             "limit": "100",
         },
     )
+    return [
+        PublicFamilyActivity.model_validate(row).model_dump(
+            mode="json",
+            include={
+                "actor_id",
+                "action",
+                "entity_type",
+                "entity_id",
+                "before_data",
+                "after_data",
+                "occurred_at",
+            },
+        )
+        for row in rows
+    ]
 
 
 def create_family(name: str) -> str:
     result = _rpc("create_family", {"p_name": name})
     if not isinstance(result, str):
         raise RuntimeError("Supabase did not return the new family ID")
-    return result
+    return str(UUID(result))
 
 
 def create_family_invite(family_id: str, email: str) -> dict[str, str]:
@@ -77,7 +116,7 @@ def accept_family_invite(code: str) -> str:
     result = _rpc("accept_family_invite", {"p_token_hash": token_hash})
     if not isinstance(result, str):
         raise RuntimeError("Supabase did not return the joined family ID")
-    return result
+    return str(UUID(result))
 
 
 def set_family_member_role(

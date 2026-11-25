@@ -112,9 +112,9 @@ def test_get_clothing_returns_tag_arrays_from_supabase_api(
         ok=True,
         content=(
             b'[{"pk":42,"name":"Rain coat","type":"jacket","layer":"shell",'
-            b'"warmth":3,"size":"M","size_system":"alpha",'
-            b'"clothing_season":[{"season":"autumn"}],'
-            b'"clothing_weather":[{"weather":"rain"}]}]'
+            b'"warmth":3,"family_id":null,"size":"M","size_system":"alpha",'
+            b'"clothing_season":[{"clothing_pk":42,"season":"autumn"}],'
+            b'"clothing_weather":[{"clothing_pk":42,"weather":"rain"}]}]'
         ),
     )
     response.json.return_value = [
@@ -124,10 +124,11 @@ def test_get_clothing_returns_tag_arrays_from_supabase_api(
             "type": "jacket",
             "layer": "shell",
             "warmth": 3,
+            "family_id": None,
             "size": "M",
             "size_system": "alpha",
-            "clothing_season": [{"season": "autumn"}],
-            "clothing_weather": [{"weather": "rain"}],
+            "clothing_season": [{"clothing_pk": 42, "season": "autumn"}],
+            "clothing_weather": [{"clothing_pk": 42, "weather": "rain"}],
         }
     ]
     mocker.patch("utils.supabase_api.requests.request", return_value=response)
@@ -141,11 +142,102 @@ def test_get_clothing_returns_tag_arrays_from_supabase_api(
             "type": "jacket",
             "layer": "shell",
             "warmth": 3,
+            "family_id": None,
             "size": "M",
             "size_system": "alpha",
             "season": ["autumn"],
             "weather": ["rain"],
         }
+
+
+def test_create_profile_serializes_generated_supabase_insert_type(
+    app, mocker
+):
+    family_id = "00000000-0000-0000-0000-000000000001"
+    user_id = "00000000-0000-0000-0000-000000000002"
+    request_table = mocker.patch(
+        "scripts.profile_api.request_table",
+        return_value=[
+            {
+                "pk": 7,
+                "name": "Nora",
+                "family_id": family_id,
+                "user_id": user_id,
+            }
+        ],
+    )
+
+    from scripts.profile_api import create_profile
+
+    with app.test_request_context("/api/profile"):
+        assert create_profile("Nora", family_id) == {
+            "id": 7,
+            "name": "Nora",
+            "family_id": family_id,
+            "user_id": user_id,
+        }
+
+    assert request_table.call_args.kwargs["payload"] == {
+        "name": "Nora",
+        "family_id": family_id,
+    }
+
+
+def test_update_profile_serializes_generated_supabase_update_type(app, mocker):
+    family_id = "00000000-0000-0000-0000-000000000001"
+    user_id = "00000000-0000-0000-0000-000000000002"
+    request_table = mocker.patch(
+        "scripts.profile_api.request_table",
+        return_value=[
+            {
+                "pk": 7,
+                "name": "Nora Smith",
+                "family_id": family_id,
+                "user_id": user_id,
+            }
+        ],
+    )
+
+    from scripts.profile_api import update_profile
+
+    with app.test_request_context("/api/profile/7"):
+        assert update_profile(7, "Nora Smith") == {
+            "id": 7,
+            "name": "Nora Smith",
+            "family_id": family_id,
+            "user_id": user_id,
+        }
+
+    assert request_table.call_args.kwargs["payload"] == {
+        "name": "Nora Smith",
+    }
+
+
+def test_list_family_members_validates_generated_supabase_row_type(
+    app, mocker
+):
+    family_id = "00000000-0000-0000-0000-000000000001"
+    user_id = "00000000-0000-0000-0000-000000000002"
+    request_table = mocker.patch(
+        "scripts.family_api.request_table",
+        return_value=[
+            {
+                "family_id": family_id,
+                "user_id": user_id,
+                "member_role": "admin",
+                "joined_at": "2024-01-01T00:00:00+00:00",
+            }
+        ],
+    )
+
+    from scripts.family_api import list_family_members
+
+    with app.test_request_context("/api/families"):
+        members = list_family_members(family_id)
+
+    assert members[0]["user_id"] == user_id
+    assert members[0]["member_role"] == "admin"
+    assert "family_id" in request_table.call_args.kwargs["params"]["select"]
 
 
 def test_request_table_reports_missing_supabase_configuration(app, monkeypatch):

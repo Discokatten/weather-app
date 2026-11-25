@@ -15,6 +15,7 @@
 
 # local stuff
 /src/server/data/historical*
+/supabase*
 
 # testing
 /coverage

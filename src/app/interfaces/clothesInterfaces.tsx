@@ -1,3 +1,7 @@
+import type { Tables } from '@/app/types/supabase';
+
+type ClothingRow = Tables<'clothing'>;
+
 export type ClothesSize = number | ValidAlphaSizes;
 export type ValidAlphaSizes = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
 export type ValidSizeSystem = 'alpha' | 'numeric' | null;
@@ -46,18 +50,19 @@ export type ValidWeather = keyof typeof WEATHER_LABELS;
 export type ValidTypes = keyof typeof TYPE_LABELS;
 export type ValidLayers = keyof typeof LAYER_LABELS;
 
-export interface Clothes {
-  name: string;
-  weather: ValidWeather[];
-  id: number;
-  family_id: string | null;
+export type Clothes = Omit<
+  ClothingRow,
+  'pk' | 'type' | 'layer' | 'warmth' | 'size' | 'size_system'
+> & {
+  id: ClothingRow['pk'];
   type: ValidTypes;
   layer: ValidLayers;
-  season: ValidSeasons[];
-  warmth: number | string;
+  warmth: ClothingRow['warmth'] | string;
   size: ClothesSize | null;
-  size_system: ValidSizeSystem | null;
-}
+  size_system: ValidSizeSystem;
+  season: ValidSeasons[];
+  weather: ValidWeather[];
+};
 export interface Filters {
   all?: string;
   size?: ClothesSize;

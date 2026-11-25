@@ -4,7 +4,6 @@ import type {
   ValidSeasons,
   ValidWeather,
 } from '../interfaces/clothesInterfaces';
-import { getAccessToken } from '../lib/supabase/server';
 export class ApiError extends Error {
   errors: string[];
   constructor(

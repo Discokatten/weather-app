@@ -1,9 +1,26 @@
 from typing import Any
+from uuid import UUID
+
+from pydantic import TypeAdapter
+
+from supabase_types import (
+    PublicClothing,
+    PublicClothingInsert,
+    PublicClothingSeason,
+    PublicClothingSeasonInsert,
+    PublicClothingWeather,
+    PublicClothingWeatherInsert,
+)
 
 from utils.supabase_api import request_table
 
+_CLOTHING_INSERT_ADAPTER = TypeAdapter(PublicClothingInsert)
+_SEASON_INSERT_ADAPTER = TypeAdapter(PublicClothingSeasonInsert)
+_WEATHER_INSERT_ADAPTER = TypeAdapter(PublicClothingWeatherInsert)
+
 _CLOTHING_SELECT = (
-    "*,clothing_season(season),clothing_weather(weather)"
+    "*,clothing_season(clothing_pk,season),"
+    "clothing_weather(clothing_pk,weather)"
 )
 
 
@@ -185,38 +202,62 @@ def _replace_tags(
         )
         values = seasons if field == "season" else weather
         if values:
+            if field == "season":
+                payload = [
+                    _SEASON_INSERT_ADAPTER.dump_python(
+                        _SEASON_INSERT_ADAPTER.validate_python(
+                            {"clothing_pk": pk, "season": value}
+                        ),
+                        mode="json",
+                    )
+                    for value in values
+                ]
+            else:
+                payload = [
+                    _WEATHER_INSERT_ADAPTER.dump_python(
+                        _WEATHER_INSERT_ADAPTER.validate_python(
+                            {"clothing_pk": pk, "weather": value}
+                        ),
+                        mode="json",
+                    )
+                    for value in values
+                ]
             request_table(
                 table,
                 "POST",
-                payload=[
-                    {"clothing_pk": pk, field: value} for value in values
-                ],
+                payload=payload,
                 api_key=api_key,
             )
 
 
 def _clothing_fields(item: dict[str, Any]) -> dict[str, Any]:
-    return {
-        field: item.get(field)
-        for field in (
-            "name",
-            "type",
-            "layer",
-            "warmth",
-            "size",
-            "size_system",
-            "family_id",
-        )
+    payload: PublicClothingInsert = {
+        "name": item["name"],
+        "type": item["type"],
+        "layer": item["layer"],
+        "warmth": item["warmth"],
+        "size": str(item["size"]) if item.get("size") is not None else None,
+        "size_system": item.get("size_system"),
+        "family_id": (
+            UUID(item["family_id"]) if item.get("family_id") is not None else None
+        ),
     }
+    return _CLOTHING_INSERT_ADAPTER.dump_python(
+        _CLOTHING_INSERT_ADAPTER.validate_python(payload),
+        mode="json",
+    )
 
 
 def _row_to_dict(row: dict[str, Any]) -> dict[str, Any]:
-    result = dict(row)
+    clothing = PublicClothing.model_validate(row)
+    result = clothing.model_dump(mode="json")
     result["id"] = result.pop("pk")
     result["season"] = [
-        tag["season"] for tag in result.pop("clothing_season", [])
+        PublicClothingSeason.model_validate(tag).season
+        for tag in row.get("clothing_season", [])
     ]
     result["weather"] = [
-        tag["weather"] for tag in result.pop("clothing_weather", [])
+        PublicClothingWeather.model_validate(tag).weather
+        for tag in row.get("clothing_weather", [])
     ]
     return result
