@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const response = NextResponse.redirect(new URL('/profile', requestUrl));
+  const response = NextResponse.redirect(new URL('/settings', requestUrl));
   response.cookies.set(SESSION_ACTIVITY_COOKIE, `${Date.now()}`, {
     maxAge: SESSION_IDLE_TIMEOUT_SECONDS,
     path: '/',

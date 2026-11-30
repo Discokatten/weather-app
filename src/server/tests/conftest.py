@@ -13,9 +13,13 @@ def app():
 @pytest.fixture
 def client(monkeypatch, app):
     app.config["TESTING"] = True
+    verified_user = Mock(status_code=200)
+    verified_user.json.return_value = {
+        "id": "00000000-0000-0000-0000-000000000002"
+    }
     monkeypatch.setattr(
         "utils.auth.requests.get",
-        Mock(return_value=Mock(status_code=200)),
+        Mock(return_value=verified_user),
     )
 
     clothes = []
@@ -23,7 +27,9 @@ def client(monkeypatch, app):
     next_clothing_id = 1
     next_profile_id = 1
 
-    def get_all_clothing(*, size=None, season=None, weather=None):
+    def get_all_clothing(
+        *, size=None, season=None, weather=None, family_id=None
+    ):
         matching = clothes
         if size is not None:
             matching = [item for item in matching if item["size"] == size]
@@ -31,6 +37,11 @@ def client(monkeypatch, app):
             matching = [item for item in matching if season in item["season"]]
         if weather is not None:
             matching = [item for item in matching if weather in item["weather"]]
+        if family_id is not None:
+            matching = [
+                item for item in matching
+                if item.get("family_id") == family_id
+            ]
         return [dict(item) for item in matching]
 
     def get_clothing_by_id(clothing_id):
@@ -62,19 +73,37 @@ def client(monkeypatch, app):
                 return True
         return False
 
-    def get_single_profile(profile_id):
-        profile = next((row for row in profiles if row["id"] == profile_id), None)
+    def get_current_profile(user_id):
+        profile = next(
+            (row for row in profiles if row["user_id"] == user_id),
+            None,
+        )
         return dict(profile) if profile else None
 
-    def create_profile(name):
+    def get_single_profile(profile_id, user_id):
+        profile = next(
+            (
+                row for row in profiles
+                if row["id"] == profile_id and row["user_id"] == user_id
+            ),
+            None,
+        )
+        return dict(profile) if profile else None
+
+    def create_profile(name, user_id):
         nonlocal next_profile_id
-        profile = {"id": next_profile_id, "name": name}
+        profile = {
+            "id": next_profile_id,
+            "name": name,
+            "user_id": user_id,
+            "family_id": "00000000-0000-0000-0000-000000000001",
+        }
         next_profile_id += 1
         profiles.append(profile)
         return dict(profile)
 
-    def update_profile(profile_id, name):
-        profile = get_single_profile(profile_id)
+    def update_profile(profile_id, name, user_id):
+        profile = get_single_profile(profile_id, user_id)
         if profile:
             profile["name"] = name
             for index, existing in enumerate(profiles):
@@ -83,9 +112,9 @@ def client(monkeypatch, app):
                     break
         return profile
 
-    def delete_profile(profile_id):
+    def delete_profile(profile_id, user_id):
         for index, profile in enumerate(profiles):
-            if profile["id"] == profile_id:
+            if profile["id"] == profile_id and profile["user_id"] == user_id:
                 del profiles[index]
                 return True
         return False
@@ -95,7 +124,7 @@ def client(monkeypatch, app):
     monkeypatch.setattr(server, "create_clothing", create_clothing)
     monkeypatch.setattr(server, "update_clothing", update_clothing)
     monkeypatch.setattr(server, "delete_clothing", delete_clothing)
-    monkeypatch.setattr(server, "get_all_profiles", lambda: list(profiles))
+    monkeypatch.setattr(server, "get_current_profile", get_current_profile)
     monkeypatch.setattr(server, "get_single_profile", get_single_profile)
     monkeypatch.setattr(server, "create_profile", create_profile)
     monkeypatch.setattr(server, "update_profile", update_profile)

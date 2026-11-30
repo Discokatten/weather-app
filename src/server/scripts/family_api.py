@@ -8,6 +8,7 @@ from supabase_types import (
     PublicFamilies,
     PublicFamilyActivity,
     PublicFamilyMembers,
+    PublicProfile,
 )
 
 from utils.supabase_api import request_table
@@ -36,6 +37,7 @@ def list_families() -> list[dict[str, Any]]:
 
 
 def list_family_members(family_id: str) -> list[dict[str, Any]]:
+    family_id = str(UUID(family_id))
     rows = request_table(
         "family_members",
         "GET",
@@ -45,12 +47,33 @@ def list_family_members(family_id: str) -> list[dict[str, Any]]:
             "order": "joined_at.asc",
         },
     )
-    return [
+    members = [
         PublicFamilyMembers.model_validate(row).model_dump(
             mode="json",
             include={"user_id", "member_role", "joined_at"},
         )
         for row in rows
+    ]
+    if not members:
+        return []
+
+    profile_rows = request_table(
+        "profile",
+        "GET",
+        params={
+            "select": "pk,name,family_id,user_id",
+            "family_id": f"eq.{family_id}",
+        },
+    )
+    names_by_user_id = {
+        str(profile.user_id): profile.name
+        for profile in (
+            PublicProfile.model_validate(row) for row in profile_rows
+        )
+    }
+    return [
+        {**member, "name": names_by_user_id.get(member["user_id"])}
+        for member in members
     ]
 
 

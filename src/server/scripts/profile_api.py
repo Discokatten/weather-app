@@ -15,28 +15,62 @@ _PROFILE_INSERT_ADAPTER = TypeAdapter(PublicProfileInsert)
 _PROFILE_UPDATE_ADAPTER = TypeAdapter(PublicProfileUpdate)
 
 
-def get_all_profiles() -> list[dict[str, Any]]:
+class ProfileConflictError(Exception):
+    pass
+
+
+def get_current_profile(user_id: str) -> dict[str, Any] | None:
     rows = request_table(
         "profile",
         "GET",
-        params={"select": "*", "order": "pk.asc"},
+        params={
+            "select": "*",
+            "user_id": f"eq.{UUID(user_id)}",
+            "limit": "2",
+        },
     )
-    return [_row_to_dict(row) for row in rows]
+    if len(rows) > 1:
+        raise RuntimeError("More than one profile exists for this account")
+    return _row_to_dict(rows[0]) if rows else None
 
 
-def get_single_profile(profile_id: int) -> dict[str, Any] | None:
+def get_single_profile(profile_id: int, user_id: str) -> dict[str, Any] | None:
     rows = request_table(
         "profile",
         "GET",
-        params={"select": "*", "pk": f"eq.{profile_id}", "limit": "1"},
+        params={
+            "select": "*",
+            "pk": f"eq.{profile_id}",
+            "user_id": f"eq.{UUID(user_id)}",
+            "limit": "1",
+        },
     )
     return _row_to_dict(rows[0]) if rows else None
 
 
-def create_profile(name: str, family_id: str) -> dict[str, Any]:
+def create_profile(name: str, user_id: str) -> dict[str, Any]:
+    if get_current_profile(user_id):
+        raise ProfileConflictError("This account already has a profile")
+
+    family_ids = request_table("rpc/get_my_family_ids", "POST", payload={})
+    if not isinstance(family_ids, list) or any(
+        not isinstance(family_id, str) for family_id in family_ids
+    ):
+        raise RuntimeError("Supabase did not return the account's family IDs")
+    if len(family_ids) != 1:
+        raise ProfileConflictError(
+            "The account must belong to exactly one family to create a profile"
+        )
+
+    try:
+        family_id = UUID(family_ids[0])
+    except ValueError as error:
+        raise RuntimeError("Supabase returned an invalid family ID") from error
+
     payload: PublicProfileInsert = {
         "name": name,
-        "family_id": UUID(family_id),
+        "family_id": family_id,
+        "user_id": UUID(user_id),
     }
     rows = request_table(
         "profile",
@@ -48,15 +82,25 @@ def create_profile(name: str, family_id: str) -> dict[str, Any]:
         ),
         prefer="return=representation",
     )
+    if not rows:
+        raise RuntimeError("Supabase did not return the created profile")
     return _row_to_dict(rows[0])
 
 
-def update_profile(profile_id: int, name: str) -> dict[str, Any] | None:
+def update_profile(
+    profile_id: int,
+    name: str,
+    user_id: str,
+) -> dict[str, Any] | None:
     payload: PublicProfileUpdate = {"name": name}
     rows = request_table(
         "profile",
         "PATCH",
-        params={"pk": f"eq.{profile_id}", "select": "*"},
+        params={
+            "pk": f"eq.{profile_id}",
+            "user_id": f"eq.{UUID(user_id)}",
+            "select": "*",
+        },
         payload=_PROFILE_UPDATE_ADAPTER.dump_python(
             _PROFILE_UPDATE_ADAPTER.validate_python(payload),
             mode="json",
@@ -66,11 +110,15 @@ def update_profile(profile_id: int, name: str) -> dict[str, Any] | None:
     return _row_to_dict(rows[0]) if rows else None
 
 
-def delete_profile(profile_id: int) -> bool:
+def delete_profile(profile_id: int, user_id: str) -> bool:
     rows = request_table(
         "profile",
         "DELETE",
-        params={"pk": f"eq.{profile_id}", "select": "pk"},
+        params={
+            "pk": f"eq.{profile_id}",
+            "user_id": f"eq.{UUID(user_id)}",
+            "select": "pk",
+        },
         prefer="return=representation",
     )
     return bool(rows)

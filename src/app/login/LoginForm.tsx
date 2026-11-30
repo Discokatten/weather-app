@@ -49,7 +49,7 @@ export default function LoginForm() {
       const destination =
         nextUrl?.origin === window.location.origin
           ? `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`
-          : '/profile';
+          : '/settings';
       window.location.assign(destination);
     } catch (error) {
       setError('root.server', {

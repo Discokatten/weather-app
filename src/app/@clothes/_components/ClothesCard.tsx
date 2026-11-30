@@ -11,9 +11,11 @@ import Link from 'next/link';
 export default function ClothesCard({
   item,
   detailedItem,
+  canEdit = false,
 }: {
   item: string;
   detailedItem?: Clothes;
+  canEdit?: boolean;
 }) {
   const itemName = capitalize(item);
   return (
@@ -44,12 +46,14 @@ export default function ClothesCard({
             <p>Storlek: </p>
             <p>{detailedItem.size}</p>
           </div>
-          <Link
-            className=' bg-theme-600 border border-theme-800 p-5 rounded-2xl'
-            href={`/settings/${detailedItem.id}`}
-          >
-            Redigera
-          </Link>
+          {canEdit && detailedItem.family_id && (
+            <Link
+              className=' bg-theme-600 border border-theme-800 p-5 rounded-2xl'
+              href={`/settings/${detailedItem.id}`}
+            >
+              Redigera
+            </Link>
+          )}
         </>
       )}
     </div>

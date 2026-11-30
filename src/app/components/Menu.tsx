@@ -2,13 +2,41 @@
 import { Settings, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { createClient } from '@/app/lib/supabase/client';
 
 export default function Menu() {
   const [open, setOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authError, setAuthError] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const isAuthenticated = true;
   useEffect(() => {
+    const supabase = createClient();
+    let active = true;
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(Boolean(session?.user));
+      setAuthError('');
+    });
+
+    void supabase.auth
+      .getUser()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        if (active) setIsAuthenticated(Boolean(data.user));
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setAuthError(
+          error instanceof Error
+            ? error.message
+            : 'Kunde inte kontrollera inloggningsstatus.',
+        );
+        setIsAuthenticated(false);
+      });
+
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -18,6 +46,8 @@ export default function Menu() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      active = false;
+      subscription.unsubscribe();
     };
   }, []);
 
@@ -36,6 +66,11 @@ export default function Menu() {
       </button>
       {open && (
         <div className='absolute right-0 mt-2 w-48 rounded-xl border border-theme-700 bg-theme-900 p-2 shadow-lg'>
+          {authError && (
+            <p className='px-3 py-2 text-sm text-red-300' role='alert'>
+              {authError}
+            </p>
+          )}
           {!isAuthenticated && (
             <Link
               href='/login'
@@ -46,7 +81,7 @@ export default function Menu() {
             </Link>
           )}
           <Link
-            href='/settings'
+            href='/clothes'
             className='block rounded-md px-3 py-2 text-white hover:bg-theme-800'
             onClick={() => setOpen(false)}
           >
@@ -54,6 +89,13 @@ export default function Menu() {
           </Link>
           {isAuthenticated && (
             <>
+              <Link
+                href='/settings'
+                className='block rounded-md px-3 py-2 text-white hover:bg-theme-800'
+                onClick={() => setOpen(false)}
+              >
+                Inställningar
+              </Link>
               <form action='/auth/logout' method='post'>
                 <button
                   className='block w-full rounded-md px-3 py-2 text-left text-white hover:bg-theme-800'
@@ -62,20 +104,6 @@ export default function Menu() {
                   Logga ut
                 </button>
               </form>
-              <Link
-                href='/settings/add'
-                className='block rounded-md px-3 py-2 text-white hover:bg-theme-800'
-                onClick={() => setOpen(false)}
-              >
-                Lägg till kläder
-              </Link>
-              <Link
-                href='/profile/'
-                className='block rounded-md px-3 py-2 text-white hover:bg-theme-800'
-                onClick={() => setOpen(false)}
-              >
-                Gå till profil
-              </Link>
             </>
           )}
         </div>

@@ -31,6 +31,7 @@ def get_all_clothing(
     size: str | None = None,
     season: str | None = None,
     weather: str | None = None,
+    family_id: str | None = None,
 ) -> list[dict[str, Any]]:
     allowed = {"warmth", "name", "type", "layer", "id"}
     sort_column = sort_by if sort_by in allowed else "warmth"
@@ -45,6 +46,8 @@ def get_all_clothing(
     }
     if size is not None:
         params["size"] = f"eq.{size}"
+    if family_id is not None:
+        params["family_id"] = f"eq.{UUID(family_id)}"
     if season is not None:
         select = select.replace(
             "clothing_season(season)",

@@ -157,6 +157,66 @@ def test_create_profile_serializes_generated_supabase_insert_type(
     user_id = "00000000-0000-0000-0000-000000000002"
     request_table = mocker.patch(
         "scripts.profile_api.request_table",
+        side_effect=[
+            [],
+            [family_id],
+            [{
+                "pk": 7,
+                "name": "Nora",
+                "family_id": family_id,
+                "user_id": user_id,
+            }],
+        ],
+    )
+
+    from scripts.profile_api import create_profile
+
+    with app.test_request_context("/api/profile"):
+        assert create_profile("Nora", user_id) == {
+            "id": 7,
+            "name": "Nora",
+            "family_id": family_id,
+            "user_id": user_id,
+        }
+
+    assert request_table.call_args_list[1].args == (
+        "rpc/get_my_family_ids",
+        "POST",
+    )
+    assert request_table.call_args_list[0].kwargs["params"]["user_id"] == (
+        f"eq.{user_id}"
+    )
+    assert request_table.call_args_list[2].kwargs["payload"] == {
+        "name": "Nora",
+        "family_id": family_id,
+        "user_id": user_id,
+    }
+
+
+def test_create_profile_rejects_accounts_without_exactly_one_family(
+    app, mocker
+):
+    request_table = mocker.patch(
+        "scripts.profile_api.request_table",
+        side_effect=[[], []],
+    )
+
+    from scripts.profile_api import ProfileConflictError, create_profile
+
+    with app.test_request_context("/api/profile"), pytest.raises(
+        ProfileConflictError,
+        match="exactly one family",
+    ):
+        create_profile("Nora", "00000000-0000-0000-0000-000000000002")
+
+    assert request_table.call_count == 2
+
+
+def test_create_profile_rejects_a_second_profile_for_the_account(app, mocker):
+    family_id = "00000000-0000-0000-0000-000000000001"
+    user_id = "00000000-0000-0000-0000-000000000002"
+    request_table = mocker.patch(
+        "scripts.profile_api.request_table",
         return_value=[
             {
                 "pk": 7,
@@ -167,20 +227,15 @@ def test_create_profile_serializes_generated_supabase_insert_type(
         ],
     )
 
-    from scripts.profile_api import create_profile
+    from scripts.profile_api import ProfileConflictError, create_profile
 
-    with app.test_request_context("/api/profile"):
-        assert create_profile("Nora", family_id) == {
-            "id": 7,
-            "name": "Nora",
-            "family_id": family_id,
-            "user_id": user_id,
-        }
+    with app.test_request_context("/api/profile"), pytest.raises(
+        ProfileConflictError,
+        match="already has a profile",
+    ):
+        create_profile("Nora Smith", user_id)
 
-    assert request_table.call_args.kwargs["payload"] == {
-        "name": "Nora",
-        "family_id": family_id,
-    }
+    assert request_table.call_count == 1
 
 
 def test_update_profile_serializes_generated_supabase_update_type(app, mocker):
@@ -201,7 +256,7 @@ def test_update_profile_serializes_generated_supabase_update_type(app, mocker):
     from scripts.profile_api import update_profile
 
     with app.test_request_context("/api/profile/7"):
-        assert update_profile(7, "Nora Smith") == {
+        assert update_profile(7, "Nora Smith", user_id) == {
             "id": 7,
             "name": "Nora Smith",
             "family_id": family_id,
@@ -211,6 +266,9 @@ def test_update_profile_serializes_generated_supabase_update_type(app, mocker):
     assert request_table.call_args.kwargs["payload"] == {
         "name": "Nora Smith",
     }
+    assert request_table.call_args.kwargs["params"]["user_id"] == (
+        f"eq.{user_id}"
+    )
 
 
 def test_list_family_members_validates_generated_supabase_row_type(
@@ -220,13 +278,19 @@ def test_list_family_members_validates_generated_supabase_row_type(
     user_id = "00000000-0000-0000-0000-000000000002"
     request_table = mocker.patch(
         "scripts.family_api.request_table",
-        return_value=[
-            {
+        side_effect=[
+            [{
                 "family_id": family_id,
                 "user_id": user_id,
                 "member_role": "admin",
                 "joined_at": "2024-01-01T00:00:00+00:00",
-            }
+            }],
+            [{
+                "pk": 7,
+                "name": "Nora",
+                "family_id": family_id,
+                "user_id": user_id,
+            }],
         ],
     )
 
@@ -237,7 +301,30 @@ def test_list_family_members_validates_generated_supabase_row_type(
 
     assert members[0]["user_id"] == user_id
     assert members[0]["member_role"] == "admin"
-    assert "family_id" in request_table.call_args.kwargs["params"]["select"]
+    assert members[0]["name"] == "Nora"
+    assert request_table.call_args_list[0].kwargs["params"]["select"] == (
+        "family_id,user_id,member_role,joined_at"
+    )
+    assert request_table.call_args_list[1].kwargs["params"]["family_id"] == (
+        f"eq.{family_id}"
+    )
+
+
+def test_get_all_clothing_can_limit_results_to_one_family(app, mocker):
+    family_id = "00000000-0000-0000-0000-000000000001"
+    request_table = mocker.patch(
+        "scripts.clothes_api.request_table",
+        return_value=[],
+    )
+
+    from scripts.clothes_api import get_all_clothing
+
+    with app.test_request_context("/api/families"):
+        assert get_all_clothing(family_id=family_id) == []
+
+    assert request_table.call_args.kwargs["params"]["family_id"] == (
+        f"eq.{family_id}"
+    )
 
 
 def test_request_table_reports_missing_supabase_configuration(app, monkeypatch):

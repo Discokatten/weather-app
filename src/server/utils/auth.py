@@ -2,6 +2,7 @@ from collections.abc import Callable
 from functools import wraps
 import os
 from typing import Any
+from uuid import UUID
 
 import requests
 from dotenv import load_dotenv
@@ -52,6 +53,24 @@ def require_supabase_user(view: Callable[..., Any]) -> Callable[..., Any]:
             current_app.logger.error(
                 "Supabase token verification returned status %s",
                 response.status_code,
+            )
+            return jsonify({"error": "Authentication service is unavailable"}), 503
+
+        try:
+            user = response.json()
+        except ValueError:
+            user = None
+        user_id = user.get("id") if isinstance(user, dict) else None
+        if not isinstance(user_id, str):
+            current_app.logger.error(
+                "Supabase token verification response did not contain a user ID"
+            )
+            return jsonify({"error": "Authentication service is unavailable"}), 503
+        try:
+            g.supabase_user_id = str(UUID(user_id))
+        except ValueError:
+            current_app.logger.error(
+                "Supabase token verification returned an invalid user ID"
             )
             return jsonify({"error": "Authentication service is unavailable"}), 503
 

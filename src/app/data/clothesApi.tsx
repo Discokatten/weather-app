@@ -131,6 +131,7 @@ export const getClothesById = async (
 ): Promise<Clothes> => {
   const data = await requestJson<{ clothes: Clothes }>(`/${id}`, {
     accessToken,
+    cache: 'no-store',
   });
   return data.clothes;
 };

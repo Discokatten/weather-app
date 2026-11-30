@@ -74,7 +74,7 @@ export default function RegisterForm() {
           throw new Error('Kunde inte starta en säker session.');
         }
 
-        window.location.assign('/profile');
+        window.location.assign('/settings');
         return;
       }
 

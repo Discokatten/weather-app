@@ -1,22 +1,15 @@
 import Link from 'next/link';
 
-interface SettingsHeaderProps {
-  title: string;
+interface ButtonProps {
+  title?: string;
   label?: string;
   link?: string;
 }
 
-export default function SettingsHeader({
-  title,
-  label,
-  link,
-}: SettingsHeaderProps) {
+export default function Button({ title, label, link }: ButtonProps) {
   return (
     <div className='flex flex-col gap-4 md:flex-row md:items-center md:justify-between'>
       <div>
-        <p className='text-theme-orange uppercase tracking-[0.3em] text-sm'>
-          Inställningar
-        </p>
         <h1 className='text-white text-4xl font-semibold'>{title}</h1>
       </div>
 

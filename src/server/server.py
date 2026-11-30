@@ -1,9 +1,8 @@
 from collections.abc import Callable
 import math
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, g, jsonify, request
 from flask_cors import CORS
 import os
-from uuid import UUID
 from scripts.clothes_api import (
     create_clothing,
     delete_clothing,
@@ -12,7 +11,14 @@ from scripts.clothes_api import (
     recommend_clothing,
     update_clothing,
 )
-from scripts.profile_api import get_single_profile, get_all_profiles, create_profile, update_profile, delete_profile
+from scripts.profile_api import (
+    ProfileConflictError,
+    create_profile,
+    delete_profile,
+    get_current_profile,
+    get_single_profile,
+    update_profile,
+)
 from scripts.get_weather import get_current_weather,get_hourly_weather,get_daily_weather
 from utils.validate import validate_item
 from utils.auth import forward_optional_supabase_token, require_supabase_user
@@ -190,68 +196,58 @@ def delete_item(id: int):
 # profile api
 @app.route("/api/profile")
 @require_supabase_user
-def get_profiles():
-    data = get_all_profiles()
-    return jsonify({'users':data}),200 
+def get_profile():
+    profile = get_current_profile(g.supabase_user_id)
+    return jsonify({"user": profile}), 200
 
 @app.get("/api/profile/<int:id>")
 @require_supabase_user
 def get_one_profile(id:int):
-    profile = get_single_profile(id)
-    print(profile)
+    profile = get_single_profile(id, g.supabase_user_id)
     if not profile:
         return jsonify({"error": "Not found"}), 404
-    return jsonify({'user':profile}), 200
+    return jsonify({"user": profile}), 200
 
 @app.post("/api/profile")
 @require_supabase_user
 def add_profile():
-    
-    body = request.get_json()
+    body = request.get_json(silent=True)
     name = body.get("name") if isinstance(body, dict) else None
-    family_id = body.get("family_id") if isinstance(body, dict) else None
 
-    if not name:
+    if not isinstance(name, str) or not name.strip():
         return jsonify({"error": "Name is required"}), 400
 
     try:
-        family_id = str(UUID(family_id))
-        profile = create_profile(name.strip(), family_id)
-    except (TypeError, ValueError):
-         return jsonify({"error": "A valid family_id is required"}), 400
+        profile = create_profile(name.strip(), g.supabase_user_id)
+    except ProfileConflictError as error:
+        return jsonify({"error": str(error)}), 409
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
 
-    return jsonify({
-        "user": profile
-    }), 201
+    return jsonify({"user": profile}), 201
 
-    
 @app.put("/api/profile/<int:id>")
 @require_supabase_user
 def put_profile(id: int):
-    body = request.get_json()
+    body = request.get_json(silent=True)
     name = body.get("name") if isinstance(body, dict) else None
 
-    if not name:
+    if not isinstance(name, str) or not name.strip():
         return jsonify({"error": "Name is required"}), 400
 
-    try:
-        update_profile(id, name)
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 409
-
-    profile = get_single_profile(id)
+    profile = update_profile(id, name.strip(), g.supabase_user_id)
     if not profile:
         return jsonify({"error": "Not found"}), 404
-    return jsonify({'user':profile}), 200
+    return jsonify({"user": profile}), 200
 
 
 @app.delete("/api/profile/<int:id>")
 @require_supabase_user
 def delete_prof(id: int):
-    profile = delete_profile(id)
-    if not profile:
+    deleted = delete_profile(id, g.supabase_user_id)
+    if not deleted:
         return jsonify({"error": "Not found"}), 404
-    return jsonify({"message":"deleted","user":profile}), 200
+    return jsonify({"message": "deleted", "id": id}), 200
 
 # family
 
@@ -279,6 +275,16 @@ def post_family():
 def get_family_members(family_id):
     return jsonify({
         "members": list_family_members(str(family_id)),
+    }), 200
+
+
+@app.get("/api/families/<uuid:family_id>/overview")
+@require_supabase_user
+def get_family_overview(family_id):
+    family_id = str(family_id)
+    return jsonify({
+        "members": list_family_members(family_id),
+        "clothes": get_all_clothing(family_id=family_id),
     }), 200
 
 

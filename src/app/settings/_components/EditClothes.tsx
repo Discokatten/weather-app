@@ -244,7 +244,7 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
         <select
           id='type'
           className='w-full rounded-3xl border border-theme-600 bg-theme-800 p-4 text-white focus:border-theme-blue-500 focus:outline-none focus:ring-2 focus:ring-theme-blue-500'
-          {...register('type')}
+          {...register('type', { required: true })}
         >
           {TYPES.map((item) => (
             <option key={item.id} value={item.id}>
@@ -259,7 +259,7 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
         <select
           id='layer'
           className='w-full rounded-3xl border border-theme-600 bg-theme-800 p-4 text-white focus:border-theme-blue-500 focus:outline-none focus:ring-2 focus:ring-theme-blue-500'
-          {...register('layer')}
+          {...register('layer', { required: true })}
         >
           <option value=''>Välj lager</option>
           {LAYERS.filter((item) => item.id !== 'none').map((item) => (
@@ -268,6 +268,9 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
             </option>
           ))}
         </select>
+        {errors.layer && (
+          <span className='text-theme-orange text-sm'>Välj ett lager</span>
+        )}
 
         <label htmlFor='season' className='text-xl font-semibold'>
           Säsong

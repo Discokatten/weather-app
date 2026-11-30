@@ -56,8 +56,6 @@ export async function updateSession(request: NextRequest) {
     request.nextUrl.pathname === '/auth/activity' &&
     request.method === 'POST';
   const isProtectedRoute =
-    request.nextUrl.pathname === '/profile' ||
-    request.nextUrl.pathname.startsWith('/profile/') ||
     request.nextUrl.pathname === '/settings' ||
     request.nextUrl.pathname.startsWith('/settings/');
 
