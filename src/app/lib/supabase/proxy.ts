@@ -46,11 +46,16 @@ export async function updateSession(request: NextRequest) {
   // IMPORTANT: If you remove getClaims() and you use server-side rendering
   // with the Supabase client, your users may be randomly logged out.
   const { data, error } = await supabase.auth.getClaims();
-  if (error) {
+  const isInvalidSession =
+    error?.code === 'refresh_token_not_found' ||
+    error?.code === 'refresh_token_already_used' ||
+    error?.code === 'session_expired';
+
+  if (error && !isInvalidSession) {
     throw error;
   }
 
-  const user = data?.claims;
+  const user = isInvalidSession ? undefined : data?.claims;
   const activityCookie = request.cookies.get(SESSION_ACTIVITY_COOKIE);
   const isActivityRoute =
     request.nextUrl.pathname === '/auth/activity' &&
