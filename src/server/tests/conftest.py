@@ -13,6 +13,8 @@ def app():
 @pytest.fixture
 def client(monkeypatch, app):
     app.config["TESTING"] = True
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
     verified_user = Mock(status_code=200)
     verified_user.json.return_value = {
         "id": "00000000-0000-0000-0000-000000000002"
