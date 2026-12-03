@@ -8,4 +8,4 @@
 **/*.py[cod]
 **/.pytest_cache
 **/.cache
-
+.secrets
