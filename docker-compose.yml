@@ -9,25 +9,25 @@ services:
       HOME: /tmp
       SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
-      env_file: './env'
+      env_file: '.env'
     volumes:
       - ./src/server:/server
     networks:
       - app-network
-
   app:
     build:
       context: .
       dockerfile: src/app/Dockerfile
       target: dev
     container_name: app-container
+    env_file:
+      - '.env'
     ports:
       - '3000:3000'
     environment:
       PORT: '3000'
       API_URL: http://server:8080
       NEXT_PUBLIC_API_URL: http://localhost:8080
-      env_file: './env'
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
     volumes:
