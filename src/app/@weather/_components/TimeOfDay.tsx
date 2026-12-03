@@ -6,7 +6,7 @@ export default async function TimeOfDay() {
   const weather = await getHourlyWeather();
   const hourly = weather.hourly;
 
-  return (
+  return hourly ? (
     <ul className='h-80 bg-theme-800 rounded-2xl p-3 mb-5 flex justify-around content-center'>
       {TIMEOFDAY.map((item, index) => {
         return (
@@ -24,5 +24,7 @@ export default async function TimeOfDay() {
         );
       })}
     </ul>
+  ) : (
+    <p>Något gick fel</p>
   );
 }
