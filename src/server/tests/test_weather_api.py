@@ -2,9 +2,14 @@ import logging
 
 import pandas as pd
 import pytest
+from requests_cache.backends.base import DictStorage
 
 import server
 from scripts import get_weather
+
+
+def test_weather_cache_uses_process_memory():
+    assert isinstance(get_weather.cache_session.cache.responses, DictStorage)
 
 
 @pytest.mark.parametrize(
