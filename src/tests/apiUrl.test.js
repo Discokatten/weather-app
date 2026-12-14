@@ -30,7 +30,7 @@ describe('getApiBaseUrl', () => {
         NODE_ENV: 'production',
         VERCEL: '1',
       }),
-    ).toThrow('API_URL must use HTTPS on Vercel.');
+    ).toThrow('API_URL must use HTTPS.');
   });
 
   it('allows localhost for local Vercel development', () => {
