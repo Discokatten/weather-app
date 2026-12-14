@@ -7,12 +7,7 @@ import {
   type HourlyWeatherResponse,
 } from '@/app/interfaces/weatherInterfaces';
 import { z } from 'zod';
-
-const API_URL = (process.env.API_URL || 'http://localhost:8080').replace(
-  /\/+$/,
-  '',
-);
-const WEATHER_API_URL = `${API_URL}/api/weather`;
+import { getApiBaseUrl } from '@/app/lib/api-url';
 
 export class WeatherApiError extends Error {
   constructor(
@@ -28,7 +23,7 @@ async function fetchWeather<T>(
   endpoint: string,
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const response = await fetch(`${WEATHER_API_URL}/${endpoint}`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/weather/${endpoint}`, {
     cache: 'no-store',
   });
   let payload: unknown;

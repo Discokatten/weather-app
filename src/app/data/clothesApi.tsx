@@ -4,6 +4,8 @@ import type {
   ValidSeasons,
   ValidWeather,
 } from '../interfaces/clothesInterfaces';
+import { getApiBaseUrl } from '@/app/lib/api-url';
+
 export class ApiError extends Error {
   errors: string[];
   constructor(
@@ -15,9 +17,9 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 }
-const BASEURL =
+const getBaseUrl = () =>
   typeof window === 'undefined'
-    ? `${(process.env.API_URL || 'http://localhost:8080').replace(/\/+$/, '')}/api/clothes`
+    ? `${getApiBaseUrl()}/api/clothes`
     : '/api/clothes';
 
 export interface GetAllClothesOptions {
@@ -68,7 +70,7 @@ async function request(
     requestHeaders.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  const response = await fetch(`${BASEURL}${path}`, {
+  const response = await fetch(`${getBaseUrl()}${path}`, {
     ...options,
     headers: requestHeaders,
   });

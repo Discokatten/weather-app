@@ -1,5 +1,6 @@
 import { createClient } from '@/app/lib/supabase/server';
 import { logServerEvent } from '@/app/lib/server-logger';
+import { getApiBaseUrl } from '@/app/lib/api-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +14,7 @@ async function proxy(req: Request, { params }: Ctx) {
     ? requestedResource
     : 'other';
   const { search } = new URL(req.url);
-  const apiUrl = (process.env.API_URL || 'http://localhost:8080').replace(
-    /\/+$/,
-    '',
-  );
+  const apiUrl = getApiBaseUrl();
   const target = `${apiUrl}/api/${path.join('/')}${search}`;
 
   try {
