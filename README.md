@@ -104,9 +104,16 @@ docker compose up --build
 
 Backendens Flask-API läser och skriver kläddata via Supabase REST/Data API,
 med den inloggade användarens token så att Supabase RLS-policies gäller.
-Databasens tabeller ska redan finnas i Supabase; ingen lokal databasimport
-behövs. För publik klädläsning behövs en SELECT-policy för
-`anon`; skrivning och ändring kräver lämpliga policies för `authenticated`.
+Familjeåtkomst kontrolleras även i Flask för medlemskap och admin-åtgärder.
+
+## Loggning
+
+Applikationen skriver strukturerade loggar till stdout/stderr. Loggarna
+innehåller händelsetyp, status och tidsåtgång; de ska inte innehålla lösenord,
+tokens, cookies, request bodies eller känsliga query-parametrar.
+
+Se [incident- och logghanteringsplanen](SECURITY-INCIDENT-PLAN.md) för
+incidentnivåer, eskalering, loggåtkomst och retention.
 
 ## API-testning
 

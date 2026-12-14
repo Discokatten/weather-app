@@ -310,6 +310,67 @@ def test_list_family_members_validates_generated_supabase_row_type(
     )
 
 
+def test_get_family_member_role_checks_the_authenticated_user_and_family(
+    app, mocker
+):
+    family_id = "00000000-0000-0000-0000-000000000001"
+    user_id = "00000000-0000-0000-0000-000000000002"
+    request_table = mocker.patch(
+        "scripts.family_api.request_table",
+        return_value=[{"member_role": "admin"}],
+    )
+
+    from scripts.family_api import get_family_member_role
+
+    with app.test_request_context("/api/families"):
+        assert get_family_member_role(family_id, user_id) == "admin"
+
+    assert request_table.call_args.args == ("family_members", "GET")
+    assert request_table.call_args.kwargs["params"] == {
+        "select": "member_role",
+        "family_id": f"eq.{family_id}",
+        "user_id": f"eq.{user_id}",
+        "limit": "1",
+    }
+
+
+def test_list_families_only_returns_the_authenticated_users_memberships(
+    app, mocker
+):
+    family_id = "00000000-0000-0000-0000-000000000001"
+    user_id = "00000000-0000-0000-0000-000000000002"
+    request_table = mocker.patch(
+        "scripts.family_api.request_table",
+        side_effect=[
+            [{"family_id": family_id}, {"family_id": family_id}],
+            [{
+                "id": family_id,
+                "name": "Weather family",
+                "created_at": "2024-01-01T00:00:00+00:00",
+                "created_by": user_id,
+            }],
+        ],
+    )
+
+    from scripts.family_api import list_families
+
+    with app.test_request_context("/api/families"):
+        families = list_families(user_id)
+
+    assert families == [{
+        "id": family_id,
+        "name": "Weather family",
+        "created_at": "2024-01-01T00:00:00Z",
+    }]
+    assert request_table.call_args_list[0].kwargs["params"] == {
+        "select": "family_id",
+        "user_id": f"eq.{user_id}",
+    }
+    assert request_table.call_args_list[1].kwargs["params"]["id"] == (
+        f"in.({family_id})"
+    )
+
+
 def test_get_all_clothing_can_limit_results_to_one_family(app, mocker):
     family_id = "00000000-0000-0000-0000-000000000001"
     request_table = mocker.patch(

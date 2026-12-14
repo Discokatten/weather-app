@@ -1,8 +1,10 @@
 from collections.abc import Callable
+import logging
 import math
+import os
+from time import perf_counter
 from flask import Flask, Response, g, jsonify, request
 from flask_cors import CORS
-import os
 from scripts.clothes_api import (
     create_clothing,
     delete_clothing,
@@ -27,6 +29,7 @@ from scripts.family_api import (
     accept_family_invite,
     create_family,
     create_family_invite,
+    get_family_member_role,
     list_families,
     list_family_activity,
     list_family_members,
@@ -34,7 +37,43 @@ from scripts.family_api import (
 )
 
 app = Flask(__name__)
-CORS(app)
+cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.environ.get(
+        "CORS_ORIGINS",
+        "http://localhost:3000",
+    ).split(",")
+    if origin.strip()
+]
+if "*" in cors_origins:
+    raise ValueError("CORS_ORIGINS must not include a wildcard")
+CORS(app, origins=cors_origins)
+
+@app.before_request
+def start_request_timer():
+    g.request_started_at = perf_counter()
+
+
+@app.after_request
+def log_request(response: Response) -> Response:
+    duration_ms = (perf_counter() - g.request_started_at) * 1000
+    route = request.url_rule.rule if request.url_rule else "unmatched"
+    level = (
+        logging.ERROR
+        if response.status_code >= 500
+        else logging.WARNING
+        if response.status_code >= 400
+        else logging.INFO
+    )
+    app.logger.log(
+        level,
+        "HTTP %s %s %s %.1fms",
+        request.method,
+        route,
+        response.status_code,
+        duration_ms,
+    )
+    return response
 
 
 def _optional_float_arg(name: str) -> float | None:
@@ -51,6 +90,12 @@ def handle_supabase_api_error(error: SupabaseApiError):
 @require_supabase_user
 def health():
     return {"status": "ok"}
+
+
+@app.get("/healthz")
+def liveness():
+    return {"status": "ok"}
+
 
 # weather api
 def _weather_response(fetch_weather: Callable[[], object]) -> tuple[Response, int]:
@@ -172,8 +217,6 @@ def put_clothing(id: int):
 
     errors = validate_item(body)
     if errors:
-        print("Validation errors:", errors) 
-        print("Request body:", body)      
         return jsonify({"errors": errors}), 422
 
     try:
@@ -251,10 +294,23 @@ def delete_prof(id: int):
 
 # family
 
+def _family_access_error(
+    family_id: str,
+    *,
+    require_admin: bool = False,
+) -> tuple[Response, int] | None:
+    role = get_family_member_role(family_id, g.supabase_user_id)
+    if role is None:
+        return jsonify({"error": "Family not found"}), 404
+    if require_admin and role != "admin":
+        return jsonify({"error": "Admin role required"}), 403
+    return None
+
+
 @app.get("/api/families")
 @require_supabase_user
 def get_families():
-    return jsonify({"families": list_families()}), 200
+    return jsonify({"families": list_families(g.supabase_user_id)}), 200
 
 
 @app.post("/api/families")
@@ -273,8 +329,12 @@ def post_family():
 @app.get("/api/families/<uuid:family_id>/members")
 @require_supabase_user
 def get_family_members(family_id):
+    family_id = str(family_id)
+    access_error = _family_access_error(family_id)
+    if access_error:
+        return access_error
     return jsonify({
-        "members": list_family_members(str(family_id)),
+        "members": list_family_members(family_id),
     }), 200
 
 
@@ -282,6 +342,9 @@ def get_family_members(family_id):
 @require_supabase_user
 def get_family_overview(family_id):
     family_id = str(family_id)
+    access_error = _family_access_error(family_id)
+    if access_error:
+        return access_error
     return jsonify({
         "members": list_family_members(family_id),
         "clothes": get_all_clothing(family_id=family_id),
@@ -291,21 +354,29 @@ def get_family_overview(family_id):
 @app.get("/api/families/<uuid:family_id>/activity")
 @require_supabase_user
 def get_family_activity(family_id):
+    family_id = str(family_id)
+    access_error = _family_access_error(family_id)
+    if access_error:
+        return access_error
     return jsonify({
-        "activity": list_family_activity(str(family_id)),
+        "activity": list_family_activity(family_id),
     }), 200
 
 
 @app.post("/api/families/<uuid:family_id>/invites")
 @require_supabase_user
 def post_family_invite(family_id):
+    family_id = str(family_id)
+    access_error = _family_access_error(family_id, require_admin=True)
+    if access_error:
+        return access_error
     body = request.get_json(silent=True)
     email = body.get("email") if isinstance(body, dict) else None
 
     if not isinstance(email, str) or "@" not in email or " " in email:
         return jsonify({"error": "A valid email is required"}), 400
 
-    invite = create_family_invite(str(family_id), email)
+    invite = create_family_invite(family_id, email)
     return jsonify(invite), 201
 
 
@@ -325,13 +396,17 @@ def post_accept_family_invite():
 @app.patch("/api/families/<uuid:family_id>/members/<uuid:user_id>")
 @require_supabase_user
 def patch_family_member_role(family_id, user_id):
+    family_id = str(family_id)
+    access_error = _family_access_error(family_id, require_admin=True)
+    if access_error:
+        return access_error
     body = request.get_json(silent=True)
     role = body.get("role") if isinstance(body, dict) else None
 
     if role not in {"admin", "member"}:
         return jsonify({"error": "Role must be admin or member"}), 400
 
-    set_family_member_role(str(family_id), str(user_id), role)
+    set_family_member_role(family_id, str(user_id), role)
     return jsonify({"message": "Role updated"}), 200
 
 

@@ -15,6 +15,7 @@ import ImagePlaceholder from '@/app/components/ImagePlaceholder';
 import { useEffect, useState } from 'react';
 import { capitalize } from '@/app/utils/pageUtils';
 import ApiErrors from '@/app/components/ApiErrors';
+import { reportClientError } from '@/app/lib/client-logger';
 
 interface FamilyOption {
   id: string;
@@ -115,7 +116,10 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
           'Något gick fel när plagget skulle tas bort, försök igen',
         ]);
       }
-      console.error('Error:', error);
+      reportClientError({
+        event: 'clothes_delete_failed',
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
     }
   };
 

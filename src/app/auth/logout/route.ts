@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { type NextRequest, NextResponse } from 'next/server';
 import type { Database } from '@/app/types/supabase';
 import { SESSION_ACTIVITY_COOKIE } from '@/app/lib/supabase/session-activity';
+import { logServerEvent } from '@/app/lib/server-logger';
 
 export async function POST(request: NextRequest) {
   if (request.headers.get('origin') !== request.nextUrl.origin) {
@@ -52,7 +53,9 @@ export async function POST(request: NextRequest) {
     });
 
   if (error) {
-    console.error('Sign-out failed:', error);
+    logServerEvent('error', 'auth_logout_failed', {
+      errorName: error.name,
+    });
     return NextResponse.json(
       { error: 'Utloggningen kunde inte slutföras helt.' },
       { status: 502, headers: response.headers },

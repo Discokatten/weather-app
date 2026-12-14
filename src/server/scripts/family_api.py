@@ -18,12 +18,28 @@ def _rpc(name: str, payload: dict[str, Any]) -> Any:
     return request_table(f"rpc/{name}", "POST", payload=payload)
 
 
-def list_families() -> list[dict[str, Any]]:
+def list_families(user_id: str) -> list[dict[str, Any]]:
+    membership_rows = request_table(
+        "family_members",
+        "GET",
+        params={
+            "select": "family_id",
+            "user_id": f"eq.{UUID(user_id)}",
+        },
+    )
+    family_ids = sorted({
+        str(UUID(row["family_id"]))
+        for row in membership_rows
+    })
+    if not family_ids:
+        return []
+
     rows = request_table(
         "families",
         "GET",
         params={
             "select": "id,name,created_at,created_by",
+            "id": f"in.({','.join(family_ids)})",
             "order": "created_at.asc",
         },
     )
@@ -34,6 +50,20 @@ def list_families() -> list[dict[str, Any]]:
         )
         for row in rows
     ]
+
+
+def get_family_member_role(family_id: str, user_id: str) -> str | None:
+    rows = request_table(
+        "family_members",
+        "GET",
+        params={
+            "select": "member_role",
+            "family_id": f"eq.{UUID(family_id)}",
+            "user_id": f"eq.{UUID(user_id)}",
+            "limit": "1",
+        },
+    )
+    return rows[0]["member_role"] if rows else None
 
 
 def list_family_members(family_id: str) -> list[dict[str, Any]]:

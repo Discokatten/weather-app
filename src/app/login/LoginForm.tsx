@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { createClient } from '@/app/lib/supabase/client';
 import { LoginFormValues, loginSchema } from '../lib/schemas/loginSchema';
+import { reportClientError } from '../lib/client-logger';
 
 export default function LoginForm() {
   const {
@@ -28,6 +29,11 @@ export default function LoginForm() {
       });
 
       if (error) {
+        reportClientError({
+          event: 'login_failed',
+          status: error.status,
+          code: error.code,
+        });
         setError('root.server', { type: 'server', message: error.message });
         return;
       }
@@ -52,6 +58,10 @@ export default function LoginForm() {
           : '/settings';
       window.location.assign(destination);
     } catch (error) {
+      reportClientError({
+        event: 'login_flow_failed',
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
       setError('root.server', {
         type: 'server',
         message:

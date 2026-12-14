@@ -1,3 +1,5 @@
+import logging
+
 import pandas as pd
 import pytest
 
@@ -48,6 +50,40 @@ def test_weather_endpoint_hides_upstream_error_and_logs_it(client, monkeypatch, 
     assert "upstream response contains internal details" not in response.get_data(
         as_text=True
     )
+
+
+def test_request_logs_route_and_status_without_query_values(
+    client, monkeypatch, caplog
+):
+    monkeypatch.setattr(
+        server, "get_current_weather", lambda: {"current": {"temperature_2m": 12}}
+    )
+
+    with caplog.at_level(logging.INFO, logger="server"):
+        response = client.get(
+            "/api/weather/current?token=must-not-be-logged"
+        )
+
+    assert response.status_code == 200
+    assert "HTTP GET /api/weather/current 200" in caplog.text
+    assert "must-not-be-logged" not in caplog.text
+
+
+def test_invalid_clothing_update_does_not_log_request_body(
+    client, monkeypatch, caplog, capsys
+):
+    private_value = "forged-user-value"
+    monkeypatch.setattr(server, "validate_item", lambda body: ["invalid"])
+
+    with caplog.at_level(logging.INFO, logger="server"):
+        response = client.put(
+            "/api/clothes/1",
+            json={"name": private_value},
+        )
+
+    assert response.status_code == 422
+    assert private_value not in caplog.text
+    assert private_value not in capsys.readouterr().out
 
 
 def test_get_current_weather_mapped_returns_model_input_frame(monkeypatch):

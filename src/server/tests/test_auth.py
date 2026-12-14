@@ -43,6 +43,13 @@ def test_protected_routes_reject_missing_bearer_token(
     verify_token.assert_not_called()
 
 
+def test_liveness_endpoint_is_public_and_minimal(client):
+    response = client.get("/healthz", headers={"Authorization": ""})
+
+    assert response.status_code == 200
+    assert response.json == {"status": "ok"}
+
+
 def test_profile_route_accepts_a_verified_bearer_token(
     client, monkeypatch
 ):
@@ -124,6 +131,7 @@ def test_family_overview_returns_members_and_only_that_family_clothes(
         "server.get_all_clothing",
         return_value=clothes,
     )
+    mocker.patch("server.get_family_member_role", return_value="member")
 
     response = client.get(f"/api/families/{family_id}/overview")
 
@@ -131,6 +139,99 @@ def test_family_overview_returns_members_and_only_that_family_clothes(
     assert response.json == {"members": members, "clothes": clothes}
     list_members.assert_called_once_with(family_id)
     list_clothes.assert_called_once_with(family_id=family_id)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        (
+            "GET",
+            "/api/families/00000000-0000-0000-0000-000000000001/members",
+            None,
+        ),
+        (
+            "GET",
+            "/api/families/00000000-0000-0000-0000-000000000001/overview",
+            None,
+        ),
+        (
+            "GET",
+            "/api/families/00000000-0000-0000-0000-000000000001/activity",
+            None,
+        ),
+        (
+            "POST",
+            "/api/families/00000000-0000-0000-0000-000000000001/invites",
+            {"email": "invite@example.com"},
+        ),
+        (
+            "PATCH",
+            "/api/families/00000000-0000-0000-0000-000000000001/members/"
+            "00000000-0000-0000-0000-000000000003",
+            {"role": "member"},
+        ),
+    ],
+)
+def test_family_routes_reject_non_members(
+    client, mocker, method, path, payload
+):
+    mocker.patch("server.get_family_member_role", return_value=None)
+
+    response = client.open(path, method=method, json=payload)
+
+    assert response.status_code == 404
+    assert response.json == {"error": "Family not found"}
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload", "operation"),
+    [
+        (
+            "POST",
+            "/api/families/00000000-0000-0000-0000-000000000001/invites",
+            {"email": "invite@example.com"},
+            "server.create_family_invite",
+        ),
+        (
+            "PATCH",
+            "/api/families/00000000-0000-0000-0000-000000000001/members/"
+            "00000000-0000-0000-0000-000000000003",
+            {"role": "admin"},
+            "server.set_family_member_role",
+        ),
+    ],
+)
+def test_family_admin_routes_reject_regular_members(
+    client, mocker, method, path, payload, operation
+):
+    mocker.patch("server.get_family_member_role", return_value="member")
+    protected_operation = mocker.patch(operation)
+
+    response = client.open(path, method=method, json=payload)
+
+    assert response.status_code == 403
+    assert response.json == {"error": "Admin role required"}
+    protected_operation.assert_not_called()
+
+
+def test_cors_allows_local_frontend_but_not_untrusted_origins(
+    client, monkeypatch
+):
+    monkeypatch.setattr(server, "get_current_weather", lambda: {})
+
+    allowed = client.get(
+        "/api/weather/current",
+        headers={"Origin": "http://localhost:3000"},
+    )
+    denied = client.get(
+        "/api/weather/current",
+        headers={"Origin": "https://attacker.example"},
+    )
+
+    assert allowed.headers["Access-Control-Allow-Origin"] == (
+        "http://localhost:3000"
+    )
+    assert "Access-Control-Allow-Origin" not in denied.headers
 
 
 def test_profile_route_rejects_an_invalid_token(client, monkeypatch):
