@@ -1,5 +1,6 @@
 import type { Tables } from '@/app/types/supabase';
 import type { Clothes } from '@/app/interfaces/clothesInterfaces';
+import { getApiBaseUrl } from '@/app/lib/api-url';
 
 export type FamilyMember = Pick<
   Tables<'family_members'>,
@@ -23,9 +24,9 @@ export class FamilyApiError extends Error {
   }
 }
 
-const BASEURL =
+const getBaseUrl = () =>
   typeof window === 'undefined'
-    ? `${(process.env.API_URL || 'http://localhost:8080').replace(/\/+$/, '')}/api/families`
+    ? `${getApiBaseUrl()}/api/families`
     : '/api/families';
 
 export async function getFamilyOverview(
@@ -36,7 +37,7 @@ export async function getFamilyOverview(
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
 
   const response = await fetch(
-    `${BASEURL}/${encodeURIComponent(familyId)}/overview`,
+    `${getBaseUrl()}/${encodeURIComponent(familyId)}/overview`,
     {
       headers,
       cache: 'no-store',
@@ -68,7 +69,7 @@ export async function createFamilyInvite(
   email: string,
 ): Promise<{ invite_code: string; expires_at: string }> {
   const response = await fetch(
-    `${BASEURL}/${encodeURIComponent(familyId)}/invites`,
+    `${getBaseUrl()}/${encodeURIComponent(familyId)}/invites`,
     {
       method: 'POST',
       headers: {

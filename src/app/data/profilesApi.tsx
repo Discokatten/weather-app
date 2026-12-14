@@ -1,11 +1,12 @@
 import type { Profile, ProfileInput } from '../interfaces/profileInterfaces';
 import { ApiError } from './clothesApi';
+import { getApiBaseUrl } from '@/app/lib/api-url';
 
 export { ApiError };
 
-const BASEURL =
+const getBaseUrl = () =>
   typeof window === 'undefined'
-    ? `${(process.env.API_URL || 'http://localhost:8080').replace(/\/+$/, '')}/api/profile`
+    ? `${getApiBaseUrl()}/api/profile`
     : '/api/profile';
 
 interface ProfileRequestOptions extends RequestInit {
@@ -22,7 +23,7 @@ async function request(
     requestHeaders.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  const response = await fetch(`${BASEURL}${path}`, {
+  const response = await fetch(`${getBaseUrl()}${path}`, {
     ...options,
     headers: requestHeaders,
     cache: 'no-store',
