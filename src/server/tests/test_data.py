@@ -1,5 +1,4 @@
 import requests
-import sqlite3
 
 class Database:
     # simulate db
@@ -33,11 +32,3 @@ def get_weather_history():
         return response.json()
     else: 
         raise ValueError("Could not fetch historic weather")
-    
-
-def save_clothing_db_mock(name, layer,type,warmth):
-       conn = sqlite3.connect("wardrobe.db")
-       cursor = conn.cursor()
-       cursor.execute("INSERT INTO clothing (name, layer,type,warmth) VALUES (?,?,?,?)", (name, layer,type,warmth))
-       conn.commit()
-       conn.close()

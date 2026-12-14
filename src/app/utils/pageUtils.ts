@@ -4,9 +4,13 @@ export const capitalize = (value?: string) =>
 export const formatDate = (
   time: string | number | Date,
   format: 'full' | 'weekday' = 'full',
+  timeZone = 'UTC',
 ) => {
   const date = new Date(time);
-  const weekday = date.toLocaleString('sv-SE', { weekday: 'long' });
+  const weekday = date.toLocaleString('sv-SE', {
+    weekday: 'long',
+    timeZone,
+  });
   const capitalized = capitalize(weekday);
 
   if (format === 'weekday') return capitalized;
@@ -17,7 +21,7 @@ export const formatDate = (
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: 'UTC',
+    timeZone,
   });
 
   return `${capitalized}, ${rest}`;

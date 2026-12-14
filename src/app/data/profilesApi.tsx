@@ -1,67 +1,106 @@
-import { Profile } from '../interfaces/profileInterfaces';
+import type { Profile, ProfileInput } from '../interfaces/profileInterfaces';
+import { ApiError } from './clothesApi';
 
-export class ApiError extends Error {
-  errors: string[];
-  constructor(errors: string[]) {
-    super('API error');
-    this.errors = errors;
-  }
+export { ApiError };
+
+const BASEURL =
+  typeof window === 'undefined'
+    ? `${(process.env.API_URL || 'http://localhost:8080').replace(/\/+$/, '')}/api/profile`
+    : '/api/profile';
+
+interface ProfileRequestOptions extends RequestInit {
+  accessToken?: string;
 }
 
-const BASEURL = `http://127.0.0.1:8080/api/profile`;
+async function request(
+  path: string,
+  { accessToken, headers, ...options }: ProfileRequestOptions = {},
+): Promise<Response> {
+  const requestHeaders = new Headers(headers);
+  requestHeaders.set('Accept', 'application/json');
+  if (accessToken) {
+    requestHeaders.set('Authorization', `Bearer ${accessToken}`);
+  }
 
-export const getAllProfiles = async () => {
-  const res = await fetch(`${BASEURL}`);
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
-  const data = await res.json();
-  return data.users;
-};
-export const getProfileById = async (id: number): Promise<Profile> => {
-  const res = await fetch(`${BASEURL}/${id}`);
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
-  const data = await res.json();
+  const response = await fetch(`${BASEURL}${path}`, {
+    ...options,
+    headers: requestHeaders,
+    cache: 'no-store',
+  });
+  if (response.ok) return response;
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  const errors =
+    typeof payload === 'object' &&
+    payload !== null &&
+    'errors' in payload &&
+    Array.isArray(payload.errors)
+      ? payload.errors.filter(
+          (error): error is string => typeof error === 'string',
+        )
+      : typeof payload === 'object' &&
+          payload !== null &&
+          'error' in payload &&
+          typeof payload.error === 'string'
+        ? [payload.error]
+        : [`Profile API request failed (${response.status})`];
+  throw new ApiError(errors, response.status);
+}
+
+async function requestJson<T>(
+  path: string,
+  options?: ProfileRequestOptions,
+): Promise<T> {
+  const response = await request(path, options);
+  return response.json();
+}
+
+export async function getCurrentProfile(
+  accessToken?: string,
+): Promise<Profile | null> {
+  const data = await requestJson<{ user: Profile | null }>('', {
+    accessToken,
+  });
   return data.user;
-};
-export const createProfile = async (profile: Profile): Promise<void> => {
-  const res = await fetch(BASEURL, {
+}
+
+export async function getProfileById(
+  id: number,
+  accessToken?: string,
+): Promise<Profile> {
+  const data = await requestJson<{ user: Profile }>(`/${id}`, {
+    accessToken,
+  });
+  return data.user;
+}
+
+export async function createProfile(profile: ProfileInput): Promise<Profile> {
+  const data = await requestJson<{ user: Profile }>('', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(profile),
   });
+  return data.user;
+}
 
-  if (!res.ok) {
-    const data = await res.json();
-    throw new ApiError(data.errors ?? [`Något gick fel ${res.status}`]);
-  }
-  return res.json();
-};
-
-export const updateProfile = async (
+export async function updateProfile(
   id: number,
-  profile: Profile,
-): Promise<void> => {
-  const res = await fetch(`${BASEURL}/${id}`, {
+  profile: ProfileInput,
+): Promise<Profile> {
+  const data = await requestJson<{ user: Profile }>(`/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(profile),
   });
+  return data.user;
+}
 
-  if (!res.ok) {
-    const data = await res.json();
-    throw new ApiError(data.errors ?? [`Något gick fel ${res.status}`]);
-  }
-  return res.json();
-};
-export const deleteProfile = async (id: number): Promise<void> => {
-  const res = await fetch(`${BASEURL}/${id}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-
-  if (!res.ok) {
-    const data = await res.json();
-    throw new ApiError(data.errors ?? [`Något gick fel ${res.status}`]);
-  }
-
-  return res.json();
-};
+export async function deleteProfile(id: number): Promise<void> {
+  await request(`/${id}`, { method: 'DELETE' });
+}

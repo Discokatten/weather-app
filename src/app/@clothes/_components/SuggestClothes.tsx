@@ -1,19 +1,22 @@
-import { getDaily } from '@/app/data/weatherApi';
 import ClothesCard from '@/app/@clothes/_components/ClothesCard';
-import { getWeatherCondition } from '@/app/utils/weatherUtils';
-import { filterClothes } from './filterClothes';
+import { getClothingRecommendationsForCurrentUser } from '@/app/data/clothesServerApi';
 
-export default async function ClothesDetails() {
-  const { weatherData } = await getDaily();
+interface SuggestClothesProps {
+  temperature: number | null;
+  precipitationProbability: number | null;
+  rain: number | null;
+}
 
-  const temp = Number(weatherData.tempArray[0].toFixed(1));
-  const precipitationProb = weatherData.precipitationProbArray[0];
-
-  const condition = getWeatherCondition(
-    precipitationProb,
-    weatherData.rainArray[0],
+export default async function SuggestClothes({
+  temperature,
+  precipitationProbability,
+  rain,
+}: SuggestClothesProps) {
+  const clothes = await getClothingRecommendationsForCurrentUser(
+    temperature,
+    precipitationProbability,
+    rain,
   );
-  const clothes = filterClothes(temp, condition);
 
   return (
     <>

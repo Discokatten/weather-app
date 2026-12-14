@@ -1,91 +1,162 @@
-import {
+import type {
   Clothes,
   ClothesSize,
   ValidSeasons,
   ValidWeather,
 } from '../interfaces/clothesInterfaces';
-// function buildUrl(filters: Filters) {
-//   const params = new URLSearchParams();
-//   if (filters.size) params.set('clothes', String(filters.size));
-//   if (filters.season) params.set('clothes', String(filters.season));
-//   return `/api/products?${params}`;
-// }
 export class ApiError extends Error {
   errors: string[];
-  constructor(errors: string[]) {
-    super('API error');
+  constructor(
+    errors: string[],
+    readonly status?: number,
+  ) {
+    super(errors.join('\n') || 'Clothes API request failed');
     this.errors = errors;
+    this.name = 'ApiError';
   }
 }
+const BASEURL =
+  typeof window === 'undefined'
+    ? `${(process.env.API_URL || 'http://localhost:8080').replace(/\/+$/, '')}/api/clothes`
+    : '/api/clothes';
 
-const BASEURL = `http://localhost:8080/api/clothes`;
+export interface GetAllClothesOptions {
+  size?: ClothesSize;
+  season?: ValidSeasons;
+  weather?: ValidWeather;
+  accessToken?: string;
+}
 
-export const getAllClothes = async (
-  size?: ClothesSize,
-  season?: ValidSeasons,
-  weather?: ValidWeather,
-) => {
+interface ClothesRequestOptions extends RequestInit {
+  accessToken?: string;
+}
+
+async function checkResponse(response: Response): Promise<void> {
+  if (response.ok) return;
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  const errors =
+    typeof payload === 'object' &&
+    payload !== null &&
+    'errors' in payload &&
+    Array.isArray(payload.errors)
+      ? payload.errors.filter(
+          (error): error is string => typeof error === 'string',
+        )
+      : typeof payload === 'object' &&
+          payload !== null &&
+          'error' in payload &&
+          typeof payload.error === 'string'
+        ? [payload.error]
+        : [`Clothes API request failed (${response.status})`];
+
+  throw new ApiError(errors, response.status);
+}
+
+async function request(
+  path: string,
+  { accessToken, headers, ...options }: ClothesRequestOptions = {},
+): Promise<Response> {
+  const requestHeaders = new Headers(headers);
+  if (accessToken) {
+    requestHeaders.set('Authorization', `Bearer ${accessToken}`);
+  }
+
+  const response = await fetch(`${BASEURL}${path}`, {
+    ...options,
+    headers: requestHeaders,
+  });
+  await checkResponse(response);
+  return response;
+}
+
+async function requestJson<T>(
+  path: string,
+  options?: ClothesRequestOptions,
+): Promise<T> {
+  const response = await request(path, options);
+  return response.json();
+}
+
+export const getAllClothes = async ({
+  size,
+  season,
+  weather,
+  accessToken,
+}: GetAllClothesOptions = {}) => {
   const params = new URLSearchParams();
 
-  if (size) params.set('size', String(size));
-  if (season) params.set('season', String(season));
-  if (season) params.set('weather', String(weather));
+  if (size !== undefined) params.set('size', String(size));
+  if (season !== undefined) params.set('season', season);
+  if (weather !== undefined) params.set('weather', weather);
 
-  const res = await fetch(`${BASEURL}?${params}`);
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
-
-  const data = await res.json();
-
+  const query = params.toString();
+  const data = await requestJson<{ clothes: Clothes[] }>(
+    `${query ? `?${query}` : ''}`,
+    { accessToken, cache: 'no-store' },
+  );
   return data.clothes;
 };
-export const getClothesById = async (id: number): Promise<Clothes> => {
-  const res = await fetch(`${BASEURL}/${id}`);
 
-  if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+export const getClothingRecommendations = async (
+  temperature: number | null,
+  precipitationProbability: number | null,
+  rain: number | null,
+  accessToken?: string,
+): Promise<Clothes[]> => {
+  const params = new URLSearchParams();
+  if (temperature !== null) params.set('temperature', String(temperature));
+  if (precipitationProbability !== null) {
+    params.set('precipitation_probability', String(precipitationProbability));
+  }
+  if (rain !== null) params.set('rain', String(rain));
 
-  const data = await res.json();
+  const query = params.toString();
+  const data = await requestJson<{ clothes: Clothes[] }>(
+    `/recommendations${query ? `?${query}` : ''}`,
+    { accessToken, cache: 'no-store' },
+  );
   return data.clothes;
 };
+
+export const getClothesById = async (
+  id: number,
+  accessToken?: string,
+): Promise<Clothes> => {
+  const data = await requestJson<{ clothes: Clothes }>(`/${id}`, {
+    accessToken,
+    cache: 'no-store',
+  });
+  return data.clothes;
+};
+
 export const createClothes = async (data: Clothes): Promise<void> => {
-  const res = await fetch(BASEURL, {
+  await request('', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-
-  if (!res.ok) {
-    const body = await res.json();
-    throw new ApiError(body.errors ?? [`Något gick fel ${res.status}`]);
-  }
-  return res.json();
 };
 
 export const updateClothes = async (
   id: number,
   data: Clothes,
 ): Promise<void> => {
-  const res = await fetch(`${BASEURL}/${id}`, {
+  await request(`/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-
-  if (!res.ok) {
-    const body = await res.json();
-    throw new ApiError(body.errors ?? [`Något gick fel ${res.status}`]);
-  }
-  return res.json();
 };
+
 export const deleteClothes = async (id: number): Promise<void> => {
-  const res = await fetch(`${BASEURL}/${id}`, {
+  await request(`/${id}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
   });
-
-  if (!res.ok) {
-    const body = await res.json();
-    throw new ApiError(body.errors ?? [`Något gick fel ${res.status}`]);
-  }
-
-  return res.json();
 };

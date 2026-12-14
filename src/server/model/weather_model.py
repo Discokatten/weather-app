@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / 'data'
 OUTPUTS_DIR = BASE_DIR / 'outputs'
-from scripts.get_weather import get_weather
+from scripts.get_weather import get_current_weather_mapped
 from utils.consts import TARGET_COLS, FEATURE_COLS
 
 
@@ -49,7 +49,7 @@ def predict_clothes():
         print(f"{col:10} train={train_acc:.2f}  test={test_acc:.2f}")
   
     # Get current weather from api
-    current_weather = get_weather("current")
+    current_weather = get_current_weather_mapped()
     # Predict on real current weather
     prediction = model.predict(current_weather)
 
