@@ -3,6 +3,7 @@ import { logServerEvent } from '@/app/lib/server-logger';
 import { createFixedWindowLimiter } from '@/app/lib/client-log-rate-limit';
 
 const allowClientLog = createFixedWindowLimiter(60, 60_000);
+const MAX_CLIENT_LOG_BYTES = 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -29,6 +30,35 @@ function isOptionalStatus(value: unknown): value is number | undefined {
   );
 }
 
+async function readClientLogBody(
+  request: NextRequest,
+): Promise<string | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    totalBytes += value.byteLength;
+    if (totalBytes > MAX_CLIENT_LOG_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 export async function POST(request: NextRequest) {
   if (request.headers.get('origin') !== request.nextUrl.origin) {
     return new NextResponse(null, { status: 403 });
@@ -41,8 +71,8 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const body = await request.text();
-  if (body.length > 1024) {
+  const body = await readClientLogBody(request);
+  if (body === null) {
     return new NextResponse(null, { status: 413 });
   }
 

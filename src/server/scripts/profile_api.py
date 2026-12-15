@@ -57,15 +57,17 @@ def create_profile(name: str, user_id: str) -> dict[str, Any]:
         not isinstance(family_id, str) for family_id in family_ids
     ):
         raise RuntimeError("Supabase did not return the account's family IDs")
-    if len(family_ids) != 1:
+    if len(family_ids) > 1:
         raise ProfileConflictError(
-            "The account must belong to exactly one family to create a profile"
+            "The account cannot belong to multiple families"
         )
 
-    try:
-        family_id = UUID(family_ids[0])
-    except ValueError as error:
-        raise RuntimeError("Supabase returned an invalid family ID") from error
+    family_id = None
+    if family_ids:
+        try:
+            family_id = UUID(family_ids[0])
+        except ValueError as error:
+            raise RuntimeError("Supabase returned an invalid family ID") from error
 
     payload: PublicProfileInsert = {
         "name": name,

@@ -20,7 +20,7 @@ services:
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"
-      interval: 30s
+      interval: 1m
       timeout: 3s
       retries: 3
       start_period: 10s
@@ -30,6 +30,7 @@ services:
       dockerfile: src/app/Dockerfile
       target: dev
     container_name: app-container
+    command: ["npx", "next", "dev", "--webpack"]
     ports:
       - '127.0.0.1:3000:3000'
     environment:
@@ -56,7 +57,7 @@ services:
         - node
         - -e
         - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-      interval: 30s
+      interval: 1m
       timeout: 3s
       retries: 3
       start_period: 30s

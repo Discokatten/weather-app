@@ -8,7 +8,11 @@ import requests
 from dotenv import load_dotenv
 from flask import current_app, g, jsonify, request
 
+from utils.rate_limit import FixedWindowRateLimiter
+
 load_dotenv()
+
+_user_api_limiter = FixedWindowRateLimiter(limit=120, window_seconds=60)
 
 
 def require_supabase_user(view: Callable[..., Any]) -> Callable[..., Any]:
@@ -73,6 +77,13 @@ def require_supabase_user(view: Callable[..., Any]) -> Callable[..., Any]:
                 "Supabase token verification returned an invalid user ID"
             )
             return jsonify({"error": "Authentication service is unavailable"}), 503
+
+        if not _user_api_limiter.allow(g.supabase_user_id):
+            return (
+                jsonify({"error": "Too many requests"}),
+                429,
+                {"Retry-After": "60"},
+            )
 
         g.supabase_access_token = token
         return view(*args, **kwargs)

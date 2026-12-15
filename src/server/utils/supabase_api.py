@@ -56,10 +56,23 @@ def request_table(
         raise SupabaseApiError("Supabase API is unavailable", 503) from error
 
     if not response.ok:
+        error_code = "unknown"
+        try:
+            error_payload = response.json()
+        except ValueError:
+            error_payload = None
+        if (
+            isinstance(error_payload, dict)
+            and isinstance(error_payload.get("code"), str)
+            and error_payload["code"].isalnum()
+        ):
+            error_code = error_payload["code"]
+
         _log_error(
-            "Supabase REST request for %s returned status %s",
+            "Supabase REST request for %s returned status %s (code %s)",
             table,
             response.status_code,
+            error_code,
         )
         status = response.status_code
         if status not in {400, 401, 403, 404, 409, 422}:

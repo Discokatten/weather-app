@@ -3,11 +3,13 @@
 import Link from 'next/link';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
+import { useEffect, useState } from 'react';
 import { createClient } from '@/app/lib/supabase/client';
 import { LoginFormValues, loginSchema } from '../lib/schemas/loginSchema';
 import { reportClientError } from '../lib/client-logger';
 
 export default function LoginForm() {
+  const [registerHref, setRegisterHref] = useState('/register');
   const {
     register,
     handleSubmit,
@@ -18,6 +20,23 @@ export default function LoginForm() {
     resolver: zodResolver(loginSchema),
     mode: 'onTouched',
   });
+
+  useEffect(() => {
+    const nextPath = new URLSearchParams(window.location.search).get('next');
+    if (!nextPath) return;
+
+    const nextUrl = new URL(nextPath, window.location.origin);
+    const inviteToken =
+      nextUrl.origin === window.location.origin &&
+      nextUrl.pathname === '/invite'
+        ? nextUrl.searchParams.get('token')
+        : null;
+    if (inviteToken) {
+      setRegisterHref(
+        `/register?invite_token=${encodeURIComponent(inviteToken)}`,
+      );
+    }
+  }, []);
 
   async function onSubmit({ email, password }: LoginFormValues) {
     clearErrors('root.server');
@@ -130,7 +149,7 @@ export default function LoginForm() {
       </Link>
       <Link
         className='block text-center text-theme-200 hover:text-white'
-        href='/register'
+        href={registerHref}
       >
         Skapa konto
       </Link>

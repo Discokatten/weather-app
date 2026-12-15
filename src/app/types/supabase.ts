@@ -47,6 +47,48 @@
           },
         ];
       };
+      clothing_comments: {
+        Row: {
+          id: number;
+          clothing_pk: number;
+          family_id: string;
+          user_id: string;
+          content: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          clothing_pk: number;
+          family_id: string;
+          user_id: string;
+          content: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          clothing_pk?: number;
+          family_id?: string;
+          user_id?: string;
+          content?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'clothing_comments_clothing_pk_fkey';
+            columns: ['clothing_pk'];
+            isOneToOne: false;
+            referencedRelation: 'clothing';
+            referencedColumns: ['pk'];
+          },
+          {
+            foreignKeyName: 'clothing_comments_family_id_fkey';
+            columns: ['family_id'];
+            isOneToOne: false;
+            referencedRelation: 'families';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       clothing_season: {
         Row: {
           clothing_pk: number;
@@ -202,6 +244,54 @@
           },
         ];
       };
+      family_join_requests: {
+        Row: {
+          decided_at: string | null;
+          decided_by: string | null;
+          family_id: string;
+          id: string;
+          invite_id: string;
+          requested_at: string;
+          status: string;
+          user_id: string;
+        };
+        Insert: {
+          decided_at?: string | null;
+          decided_by?: string | null;
+          family_id: string;
+          id?: string;
+          invite_id: string;
+          requested_at?: string;
+          status?: string;
+          user_id: string;
+        };
+        Update: {
+          decided_at?: string | null;
+          decided_by?: string | null;
+          family_id?: string;
+          id?: string;
+          invite_id?: string;
+          requested_at?: string;
+          status?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'family_join_requests_family_id_fkey';
+            columns: ['family_id'];
+            isOneToOne: false;
+            referencedRelation: 'families';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'family_join_requests_invite_id_fkey';
+            columns: ['invite_id'];
+            isOneToOne: false;
+            referencedRelation: 'family_invites';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       family_members: {
         Row: {
           family_id: string;
@@ -266,7 +356,24 @@
     };
     Functions: {
       accept_family_invite: { Args: { p_token_hash: string }; Returns: string };
+      accept_family_invite_from_link: {
+        Args: { p_token_hash: string };
+        Returns: string;
+      };
+      approve_family_join_request: {
+        Args: { p_request_id: string };
+        Returns: string;
+      };
       create_family: { Args: { p_name: string }; Returns: string };
+      create_family_invite_for_owner: {
+        Args: {
+          p_email: string;
+          p_expires_at: string;
+          p_family_id: string;
+          p_token_hash: string;
+        };
+        Returns: string;
+      };
       create_family_invite: {
         Args: {
           p_email: string;
@@ -279,6 +386,24 @@
       get_my_family_ids: { Args: never; Returns: string[] };
       is_family_admin: { Args: { target_family: string }; Returns: boolean };
       is_family_member: { Args: { target_family: string }; Returns: boolean };
+      list_family_join_requests: {
+        Args: { p_family_id: string };
+        Returns: {
+          request_id: string;
+          requester_email: string;
+          requester_name: string | null;
+          requested_at: string;
+          user_id: string;
+        }[];
+      };
+      reject_family_join_request: {
+        Args: { p_request_id: string };
+        Returns: undefined;
+      };
+      request_family_join: {
+        Args: { p_token_hash: string };
+        Returns: string;
+      };
       set_family_member_role: {
         Args: { p_family_id: string; p_role: string; p_user_id: string };
         Returns: undefined;

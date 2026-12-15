@@ -3,6 +3,12 @@ VALID_WEATHER = {"rain", "snow", "wind", "storm"}
 VALID_LAYERS  = {"none","wool", "light", "mid", "shell", "hat", "scarf", "shoe", "mittens"}
 VALID_TYPES   = {"jacket", "pants", "shoe", "hat", "tshirt", "mittens", "socks", "scarf"}
 
+MAX_CLOTHING_NAME_LENGTH = 120
+MAX_PROFILE_NAME_LENGTH = 100
+MAX_FAMILY_NAME_LENGTH = 100
+MAX_INVITE_EMAIL_LENGTH = 254
+MAX_INVITE_CODE_LENGTH = 128
+
 BASE_LAYERS = {
     "NONE":        ["shoe"],
     "LIGHT":       ["light", "shoe"],

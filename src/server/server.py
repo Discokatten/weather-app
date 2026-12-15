@@ -3,7 +3,9 @@ import logging
 import math
 import os
 from time import perf_counter
+from typing import Any
 from flask import Flask, Response, g, jsonify, request
+from werkzeug.exceptions import RequestEntityTooLarge
 from flask_cors import CORS
 from scripts.clothes_api import (
     create_clothing,
@@ -12,6 +14,13 @@ from scripts.clothes_api import (
     get_clothing_by_id,
     recommend_clothing,
     update_clothing,
+)
+from scripts.clothing_comments import (
+    create_clothing_comment,
+    delete_clothing_comment,
+    get_clothing_comment,
+    list_clothing_comments,
+    update_clothing_comment,
 )
 from scripts.profile_api import (
     ProfileConflictError,
@@ -26,17 +35,29 @@ from utils.validate import validate_item
 from utils.auth import forward_optional_supabase_token, require_supabase_user
 from utils.supabase_api import SupabaseApiError
 from scripts.family_api import (
-    accept_family_invite,
+    accept_family_invite_from_link,
+    approve_family_join_request,
     create_family,
     create_family_invite,
     get_family_member_role,
+    get_family_owner_id,
     list_families,
     list_family_activity,
+    list_family_join_requests,
     list_family_members,
+    reject_family_join_request,
+    request_family_join,
     set_family_member_role,
+)
+from utils.consts import (
+    MAX_FAMILY_NAME_LENGTH,
+    MAX_INVITE_CODE_LENGTH,
+    MAX_INVITE_EMAIL_LENGTH,
+    MAX_PROFILE_NAME_LENGTH,
 )
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 cors_origins = [
     origin.strip().rstrip("/")
     for origin in os.environ.get(
@@ -84,6 +105,11 @@ def _optional_float_arg(name: str) -> float | None:
 @app.errorhandler(SupabaseApiError)
 def handle_supabase_api_error(error: SupabaseApiError):
     return jsonify({"error": str(error)}), error.status_code
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def handle_request_entity_too_large(_error: RequestEntityTooLarge):
+    return jsonify({"error": "Request body must be 1 MiB or smaller"}), 413
 
 
 @app.get("/health")
@@ -185,7 +211,10 @@ def get_one_item(id: int):
 @app.post("/api/clothes")
 @require_supabase_user
 def add_clothes():
-    body = request.get_json()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+
     # set missing values
     body.setdefault("size", None)
     body.setdefault("size_system", None)
@@ -210,7 +239,10 @@ def add_clothes():
 @app.put("/api/clothes/<int:id>")
 @require_supabase_user
 def put_clothing(id: int):
-    body = request.get_json()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+
     body["pk"] = id 
     body.setdefault("size", None)
     body.setdefault("size_system", None)
@@ -259,9 +291,16 @@ def add_profile():
 
     if not isinstance(name, str) or not name.strip():
         return jsonify({"error": "Name is required"}), 400
+    name = name.strip()
+    if len(name) > MAX_PROFILE_NAME_LENGTH:
+        return jsonify({
+            "error": (
+                f"Name must be {MAX_PROFILE_NAME_LENGTH} characters or fewer"
+            )
+        }), 400
 
     try:
-        profile = create_profile(name.strip(), g.supabase_user_id)
+        profile = create_profile(name, g.supabase_user_id)
     except ProfileConflictError as error:
         return jsonify({"error": str(error)}), 409
     except ValueError as error:
@@ -277,8 +316,15 @@ def put_profile(id: int):
 
     if not isinstance(name, str) or not name.strip():
         return jsonify({"error": "Name is required"}), 400
+    name = name.strip()
+    if len(name) > MAX_PROFILE_NAME_LENGTH:
+        return jsonify({
+            "error": (
+                f"Name must be {MAX_PROFILE_NAME_LENGTH} characters or fewer"
+            )
+        }), 400
 
-    profile = update_profile(id, name.strip(), g.supabase_user_id)
+    profile = update_profile(id, name, g.supabase_user_id)
     if not profile:
         return jsonify({"error": "Not found"}), 404
     return jsonify({"user": profile}), 200
@@ -302,9 +348,163 @@ def _family_access_error(
     role = get_family_member_role(family_id, g.supabase_user_id)
     if role is None:
         return jsonify({"error": "Family not found"}), 404
-    if require_admin and role != "admin":
+    if require_admin and role not in {"admin", "owner"}:
         return jsonify({"error": "Admin role required"}), 403
     return None
+
+
+def _family_owner_access_error(family_id: str) -> tuple[Response, int] | None:
+    role = get_family_member_role(family_id, g.supabase_user_id)
+    if role is None:
+        return jsonify({"error": "Family not found"}), 404
+    if role != "owner":
+        return jsonify({"error": "Family owner required"}), 403
+    return None
+
+
+def _family_member_names(family_id: str) -> dict[str, str]:
+    return {
+        member["user_id"]: member.get("name") or "Familjemedlem"
+        for member in list_family_members(family_id)
+    }
+
+
+def _family_clothing_for_member(
+    clothing_id: int,
+) -> tuple[dict[str, Any] | None, str | None]:
+    item = get_clothing_by_id(clothing_id)
+    if not item or not item.get("family_id"):
+        return None, None
+
+    family_id = str(item["family_id"])
+    if get_family_member_role(family_id, g.supabase_user_id) is None:
+        return None, None
+    return item, family_id
+
+
+def _decorate_clothing_comment(
+    comment: dict[str, Any],
+    author_names: dict[str, str],
+    family_owner_id: str | None,
+) -> dict[str, Any]:
+    is_author = comment["user_id"] == g.supabase_user_id
+    return {
+        **comment,
+        "author_name": author_names.get(
+            comment["user_id"], "Familjemedlem"
+        ),
+        "can_edit": is_author,
+        "can_delete": is_author or family_owner_id == g.supabase_user_id,
+    }
+
+
+@app.get("/api/clothes/<int:clothing_id>/comments")
+@require_supabase_user
+def get_clothing_item_comments(clothing_id: int):
+    _, family_id = _family_clothing_for_member(clothing_id)
+    if family_id is None:
+        return jsonify({"error": "Family clothing not found"}), 404
+
+    author_names = _family_member_names(family_id)
+    family_owner_id = get_family_owner_id(family_id)
+    comments = [
+        _decorate_clothing_comment(comment, author_names, family_owner_id)
+        for comment in list_clothing_comments(clothing_id)
+    ]
+    return jsonify({"comments": comments}), 200
+
+
+@app.post("/api/clothes/<int:clothing_id>/comments")
+@require_supabase_user
+def post_clothing_item_comment(clothing_id: int):
+    body = request.get_json(silent=True)
+    content = body.get("content") if isinstance(body, dict) else None
+    if not isinstance(content, str):
+        return jsonify({"error": "Comment content is required"}), 400
+
+    content = content.strip()
+    if not content:
+        return jsonify({"error": "Comment cannot be empty"}), 400
+    if len(content) > 500:
+        return jsonify({"error": "Comment must be 500 characters or fewer"}), 400
+
+    _, family_id = _family_clothing_for_member(clothing_id)
+    if family_id is None:
+        return jsonify({"error": "Family clothing not found"}), 404
+
+    author_names = _family_member_names(family_id)
+    family_owner_id = get_family_owner_id(family_id)
+    comment = create_clothing_comment(
+        clothing_id,
+        family_id,
+        g.supabase_user_id,
+        content,
+    )
+    return jsonify({
+        "comment": _decorate_clothing_comment(
+            comment, author_names, family_owner_id
+        ),
+    }), 201
+
+
+@app.patch("/api/clothes/<int:clothing_id>/comments/<int:comment_id>")
+@require_supabase_user
+def patch_clothing_item_comment(clothing_id: int, comment_id: int):
+    body = request.get_json(silent=True)
+    content = body.get("content") if isinstance(body, dict) else None
+    if not isinstance(content, str):
+        return jsonify({"error": "Comment content is required"}), 400
+
+    content = content.strip()
+    if not content:
+        return jsonify({"error": "Comment cannot be empty"}), 400
+    if len(content) > 500:
+        return jsonify({"error": "Comment must be 500 characters or fewer"}), 400
+
+    _, family_id = _family_clothing_for_member(clothing_id)
+    if family_id is None:
+        return jsonify({"error": "Family clothing not found"}), 404
+
+    comment = get_clothing_comment(clothing_id, comment_id)
+    if not comment or comment["family_id"] != family_id:
+        return jsonify({"error": "Comment not found"}), 404
+    if comment["user_id"] != g.supabase_user_id:
+        return jsonify({"error": "You can only edit your own comments"}), 403
+
+    author_names = _family_member_names(family_id)
+    family_owner_id = get_family_owner_id(family_id)
+    updated = update_clothing_comment(clothing_id, comment_id, content)
+    if not updated:
+        return jsonify({"error": "Comment not found"}), 404
+
+    return jsonify({
+        "comment": _decorate_clothing_comment(
+            updated, author_names, family_owner_id
+        ),
+    }), 200
+
+
+@app.delete("/api/clothes/<int:clothing_id>/comments/<int:comment_id>")
+@require_supabase_user
+def delete_clothing_item_comment(clothing_id: int, comment_id: int):
+    _, family_id = _family_clothing_for_member(clothing_id)
+    if family_id is None:
+        return jsonify({"error": "Family clothing not found"}), 404
+
+    comment = get_clothing_comment(clothing_id, comment_id)
+    if not comment or comment["family_id"] != family_id:
+        return jsonify({"error": "Comment not found"}), 404
+
+    is_author = comment["user_id"] == g.supabase_user_id
+    is_owner = get_family_owner_id(family_id) == g.supabase_user_id
+    if not is_author and not is_owner:
+        return jsonify({
+            "error": "Only the author or family owner can delete comments"
+        }), 403
+
+    if not delete_clothing_comment(clothing_id, comment_id):
+        return jsonify({"error": "Comment not found"}), 404
+    return jsonify({"message": "Comment deleted"}), 200
 
 
 @app.get("/api/families")
@@ -321,8 +521,16 @@ def post_family():
 
     if not isinstance(name, str) or not name.strip():
         return jsonify({"error": "Family name is required"}), 400
+    name = name.strip()
+    if len(name) > MAX_FAMILY_NAME_LENGTH:
+        return jsonify({
+            "error": (
+                "Family name must be "
+                f"{MAX_FAMILY_NAME_LENGTH} characters or fewer"
+            )
+        }), 400
 
-    family_id = create_family(name.strip())
+    family_id = create_family(name)
     return jsonify({"family_id": family_id}), 201
 
 
@@ -367,30 +575,91 @@ def get_family_activity(family_id):
 @require_supabase_user
 def post_family_invite(family_id):
     family_id = str(family_id)
-    access_error = _family_access_error(family_id, require_admin=True)
+    access_error = _family_owner_access_error(family_id)
     if access_error:
         return access_error
     body = request.get_json(silent=True)
     email = body.get("email") if isinstance(body, dict) else None
-
-    if not isinstance(email, str) or "@" not in email or " " in email:
+    if (
+        not isinstance(email, str)
+        or not email.strip()
+        or len(email.strip()) > MAX_INVITE_EMAIL_LENGTH
+        or "@" not in email
+        or any(character.isspace() for character in email)
+    ):
         return jsonify({"error": "A valid email is required"}), 400
 
     invite = create_family_invite(family_id, email)
     return jsonify(invite), 201
 
 
-@app.post("/api/family-invites/accept")
+@app.post("/api/family-invites/request")
 @require_supabase_user
-def post_accept_family_invite():
+def post_family_join_request():
     body = request.get_json(silent=True)
     code = body.get("code") if isinstance(body, dict) else None
 
-    if not isinstance(code, str) or not code:
+    if (
+        not isinstance(code, str)
+        or not code
+        or len(code) > MAX_INVITE_CODE_LENGTH
+    ):
         return jsonify({"error": "Invite code is required"}), 400
 
-    family_id = accept_family_invite(code)
+    request_id = request_family_join(code)
+    return jsonify({"request_id": request_id, "status": "pending"}), 202
+
+
+@app.post("/api/family-invites/accept-link")
+@require_supabase_user
+def post_accept_family_invite_from_link():
+    body = request.get_json(silent=True)
+    code = body.get("code") if isinstance(body, dict) else None
+    if (
+        not isinstance(code, str)
+        or not code
+        or len(code) > MAX_INVITE_CODE_LENGTH
+    ):
+        return jsonify({"error": "Invite code is required"}), 400
+
+    family_id = accept_family_invite_from_link(code)
     return jsonify({"family_id": family_id}), 200
+
+
+@app.get("/api/families/<uuid:family_id>/join-requests")
+@require_supabase_user
+def get_family_join_requests(family_id):
+    family_id = str(family_id)
+    access_error = _family_owner_access_error(family_id)
+    if access_error:
+        return access_error
+    return jsonify({
+        "requests": list_family_join_requests(family_id),
+    }), 200
+
+
+@app.post(
+    "/api/families/<uuid:family_id>/join-requests/<uuid:request_id>/approve"
+)
+@require_supabase_user
+def post_approve_family_join_request(family_id, request_id):
+    access_error = _family_owner_access_error(str(family_id))
+    if access_error:
+        return access_error
+    approve_family_join_request(str(request_id))
+    return jsonify({"status": "approved"}), 200
+
+
+@app.post(
+    "/api/families/<uuid:family_id>/join-requests/<uuid:request_id>/reject"
+)
+@require_supabase_user
+def post_reject_family_join_request(family_id, request_id):
+    access_error = _family_owner_access_error(str(family_id))
+    if access_error:
+        return access_error
+    reject_family_join_request(str(request_id))
+    return jsonify({"status": "rejected"}), 200
 
 
 @app.patch("/api/families/<uuid:family_id>/members/<uuid:user_id>")
