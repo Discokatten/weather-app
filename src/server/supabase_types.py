@@ -66,6 +66,20 @@ class PublicClothingUpdate(TypedDict):
     type: NotRequired[Annotated[str, Field(alias="type")]]
     warmth: NotRequired[Annotated[int, Field(alias="warmth")]]
 
+class PublicClothingComment(BaseModel):
+    id: int = Field(alias="id")
+    clothing_pk: int = Field(alias="clothing_pk")
+    family_id: uuid.UUID = Field(alias="family_id")
+    user_id: uuid.UUID = Field(alias="user_id")
+    content: str = Field(alias="content")
+    created_at: datetime.datetime = Field(alias="created_at")
+
+class PublicClothingCommentInsert(TypedDict):
+    clothing_pk: Annotated[int, Field(alias="clothing_pk")]
+    family_id: Annotated[uuid.UUID, Field(alias="family_id")]
+    user_id: Annotated[uuid.UUID, Field(alias="user_id")]
+    content: Annotated[str, Field(alias="content")]
+
 class PublicClothingSeason(BaseModel):
     clothing_pk: int = Field(alias="clothing_pk")
     season: str = Field(alias="season")

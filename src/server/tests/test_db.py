@@ -4,6 +4,27 @@ import requests
 from utils.supabase_api import SupabaseApiError, request_table
 
 
+def test_accept_family_invite_from_link_hashes_token(mocker):
+    rpc = mocker.patch(
+        "scripts.family_api._rpc",
+        return_value="00000000-0000-0000-0000-000000000001",
+    )
+    from scripts.family_api import accept_family_invite_from_link
+
+    family_id = accept_family_invite_from_link("invite-token")
+
+    assert family_id == "00000000-0000-0000-0000-000000000001"
+    rpc.assert_called_once_with(
+        "accept_family_invite_from_link",
+        {
+            "p_token_hash": (
+                "f9e3c47d452a8fab2dc56ef07d766534"
+                "cb2cd31c5f63de7107412acc65daa5b8"
+            ),
+        },
+    )
+
+
 def test_request_table_uses_supabase_data_api_and_publishable_key(
     app, monkeypatch, mocker
 ):
@@ -193,19 +214,56 @@ def test_create_profile_serializes_generated_supabase_insert_type(
     }
 
 
-def test_create_profile_rejects_accounts_without_exactly_one_family(
-    app, mocker
-):
+def test_create_profile_allows_account_without_a_family(app, mocker):
+    user_id = "00000000-0000-0000-0000-000000000002"
     request_table = mocker.patch(
         "scripts.profile_api.request_table",
-        side_effect=[[], []],
+        side_effect=[
+            [],
+            [],
+            [{
+                "pk": 7,
+                "name": "Nora",
+                "family_id": None,
+                "user_id": user_id,
+            }],
+        ],
+    )
+
+    from scripts.profile_api import create_profile
+
+    with app.test_request_context("/api/profile"):
+        assert create_profile("Nora", user_id) == {
+            "id": 7,
+            "name": "Nora",
+            "family_id": None,
+            "user_id": user_id,
+        }
+
+    assert request_table.call_args_list[2].kwargs["payload"] == {
+        "name": "Nora",
+        "family_id": None,
+        "user_id": user_id,
+    }
+
+
+def test_create_profile_rejects_accounts_with_multiple_families(
+    app, mocker
+):
+    family_ids = [
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000003",
+    ]
+    request_table = mocker.patch(
+        "scripts.profile_api.request_table",
+        side_effect=[[], family_ids],
     )
 
     from scripts.profile_api import ProfileConflictError, create_profile
 
     with app.test_request_context("/api/profile"), pytest.raises(
         ProfileConflictError,
-        match="exactly one family",
+        match="multiple families",
     ):
         create_profile("Nora", "00000000-0000-0000-0000-000000000002")
 
@@ -414,3 +472,23 @@ def test_request_table_maps_connection_failures_to_service_unavailable(
         request_table("clothing", "GET")
 
     assert error.value.status_code == 503
+
+
+def test_request_table_logs_supabase_error_code_without_details(
+    app, monkeypatch, mocker, caplog
+):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
+    response = mocker.Mock(ok=False, status_code=400)
+    response.json.return_value = {
+        "code": "42702",
+        "message": "column reference is ambiguous",
+        "details": "private-value@example.com",
+    }
+    mocker.patch("utils.supabase_api.requests.request", return_value=response)
+
+    with app.app_context(), pytest.raises(SupabaseApiError):
+        request_table("rpc/list_family_join_requests", "POST", payload={})
+
+    assert "42702" in caplog.text
+    assert "private-value@example.com" not in caplog.text

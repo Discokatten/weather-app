@@ -1,4 +1,6 @@
 
+import pytest
+
 import server
 
 
@@ -20,6 +22,74 @@ def test_add_clothes(client):
     response = client.get("/api/clothes")
     assert response.status_code == 200
     assert created_item in response.json["clothes"]
+
+
+def test_add_clothes_rejects_name_over_limit(client, mocker):
+    create_clothing = mocker.patch("server.create_clothing")
+    response = client.post(
+        "/api/clothes",
+        json={
+            "name": "x" * 121,
+            "layer": "shell",
+            "type": "jacket",
+            "warmth": 3,
+        },
+    )
+
+    assert response.status_code == 422
+    create_clothing.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("payload", "status"),
+    [
+        ([], 400),
+        (
+            {
+                "name": "Jacket",
+                "layer": [],
+                "type": "jacket",
+                "warmth": 3,
+            },
+            422,
+        ),
+        (
+            {
+                "name": "Jacket",
+                "layer": "shell",
+                "type": [],
+                "warmth": 3,
+            },
+            422,
+        ),
+        (
+            {
+                "name": "Jacket",
+                "layer": "shell",
+                "type": "jacket",
+                "warmth": 3,
+                "season": [[]],
+            },
+            422,
+        ),
+    ],
+)
+def test_add_clothes_rejects_malformed_json_values(
+    client, mocker, payload, status
+):
+    create_clothing = mocker.patch("server.create_clothing")
+
+    response = client.post("/api/clothes", json=payload)
+
+    assert response.status_code == status
+    create_clothing.assert_not_called()
+
+
+def test_clothes_endpoint_rejects_non_object_json(client):
+    response = client.post("/api/clothes", data="[", content_type="application/json")
+
+    assert response.status_code == 400
+    assert response.json == {"error": "Request body must be a JSON object"}
 
 
 def test_get_one_item(client):

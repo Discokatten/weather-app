@@ -66,7 +66,7 @@ export const EditProfile = ({ profile }: { profile?: Profile }) => {
             {...register('name', {
               required: true,
               minLength: 2,
-              maxLength: 99,
+              maxLength: 100,
             })}
           />
         </div>

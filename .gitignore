@@ -15,7 +15,9 @@
 
 # local stuff
 /src/server/data/historical*
-/supabase*
+/supabase/*
+!/supabase/migrations/
+!/supabase/migrations/*.sql
 
 # testing
 /coverage

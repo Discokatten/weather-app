@@ -10,7 +10,6 @@ Detta projekt är skapat i utbildningssyfte för att fördjupa mig i NextJS, Typ
 - 💡 [Kommande funktioner](#kommande-funktioner)
 - 🛠️ [Teknologier](#teknologier)
 - ⚙️ [Installation](#installation)
-- ⚙️ [API-testning](#api-testning)
 
 ---
 
@@ -48,12 +47,13 @@ Projektet är tänkt att byggas ut med mer funktionalitet.
 - [x] Lägga till egna kläder
 - [x] Lägga till storlek på kläderna
 - [x] Detaljsida för att editera klädesplagg eller se mer information
+- [x] Kommentera familjens delade kläder
 
 ---
 
 ## 🛠️ Teknologier
 
-- [Next.js 15 App Router](https://nextjs.org/)
+- [Next.js 16 App Router](https://nextjs.org/)
 - [Python](https://www.python.org/)
 - [Flask](https://flask.palletsprojects.com/en/stable/)
 - [Scikit](https://scikit-learn.org/)
@@ -69,57 +69,44 @@ Projektet är tänkt att byggas ut med mer funktionalitet.
 
 ## ⚙️ Installation
 
-```bash
+### Lokal utveckling med Docker Compose
 
-# Klona repo
-git clone <https://github.com/Discokatten/weather-app>
+Förutsättningar: Docker Desktop med Docker Compose och ett Supabase-projekt.
 
-# Gå in i projektmappen
-cd <weather-app>
+1. Klona projektet och gå till projektmappen:
 
-# Installera beroenden
-npm -i
+   ```sh
+   git clone https://github.com/Discokatten/weather-app.git
+   cd weather-app
+   ```
 
-# Skapa och aktivera venv
-**Mac/Linux:**
-python -m venv venv
-source venv/bin/activate
+2. Skapa `.env` i projektroten:
 
-**Windows:**
-python -m venv venv
-venv\Scripts\activate
+   ```dotenv
+   NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<supabase-publishable-key>
+   CORS_ORIGINS=http://localhost:3000
+   ```
 
-# Konfigurera NEXT_PUBLIC_SUPABASE_URL och
-# NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY i rotens .env
-# Compose skickar dessa vidare till Flask som SUPABASE_URL
-# och SUPABASE_PUBLISHABLE_KEY.
+3. Bygg och starta tjänsterna:
 
-# Installera backend-beroenden
-pip install -r src/server/requirements.txt
+   ```sh
+   docker compose up --build
+   ```
 
-# Starta utvecklingsserver
-docker compose up --build
+   Öppna <http://localhost:3000>. Next.js körs i utvecklingsläge; Flask-API:t
+   finns lokalt på port 8080. Avsluta med `Ctrl+C` eller kör
+   `docker compose down`.
 
-```
+### Kommentarer på delade kläder
 
-Backendens Flask-API läser och skriver kläddata via Supabase REST/Data API,
-med den inloggade användarens token så att Supabase RLS-policies gäller.
-Familjeåtkomst kontrolleras även i Flask för medlemskap och admin-åtgärder.
+Familjemedlemmar kan läsa och lägga till kommentarer på delade plagg från Inställningar. Kommentarer är vanlig text, begränsade till 500 tecken. Författaren kan redigera och ta bort sina egna kommentarer och familjens ägare kan ta bort alla kommentarer.
 
 ## Loggning
 
 Applikationen skriver strukturerade loggar till stdout/stderr. Loggarna
-innehåller händelsetyp, status och tidsåtgång; de ska inte innehålla lösenord,
-tokens, cookies, request bodies eller känsliga query-parametrar.
+innehåller händelsetyp, status och tidsåtgång. Applikationens strukturerade
+loggar ska inte innehålla lösenord, tokens, cookies eller request bodies.
 
 Se [incident- och logghanteringsplanen](SECURITY-INCIDENT-PLAN.md) för
 incidentnivåer, eskalering, loggåtkomst och retention.
-
-## API-testning
-
-Importera `tests/weather.postman_collection.json` i Postman för att testa endpoints.
-
-## 👩‍💻 Anvädning
-
-Enkel dashboard där vänstra sidan visar väderinformation och högra sidan visar information om föreslagna kläder.
-Meny för att se alla kläder samt lägga till nya

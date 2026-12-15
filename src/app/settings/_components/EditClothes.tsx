@@ -233,7 +233,7 @@ export const EditClothes = ({ item }: { item?: Clothes }) => {
           {...register('name', {
             required: true,
             minLength: 2,
-            maxLength: 99,
+            maxLength: 120,
           })}
         />
         {errors.name && (

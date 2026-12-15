@@ -12,6 +12,7 @@ import {
 
 export default function RegisterForm() {
   const [successMessage, setSuccessMessage] = useState('');
+  const [inviteToken, setInviteToken] = useState('');
   const {
     register,
     handleSubmit,
@@ -24,7 +25,9 @@ export default function RegisterForm() {
   });
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has('error')) {
+    const searchParams = new URLSearchParams(window.location.search);
+    setInviteToken(searchParams.get('invite_token') ?? '');
+    if (searchParams.has('error')) {
       setError('root.server', {
         type: 'server',
         message:
@@ -44,11 +47,15 @@ export default function RegisterForm() {
 
     try {
       const supabase = createClient();
+      const callbackUrl = new URL('/auth/callback', window.location.origin);
+      if (inviteToken) {
+        callbackUrl.searchParams.set('invite_token', inviteToken);
+      }
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: callbackUrl.toString(),
           data: {
             first_name: firstName,
             last_name: lastName,
@@ -74,7 +81,10 @@ export default function RegisterForm() {
           throw new Error('Kunde inte starta en säker session.');
         }
 
-        window.location.assign('/settings');
+        const destination = inviteToken
+          ? `/invite?token=${encodeURIComponent(inviteToken)}`
+          : '/settings';
+        window.location.assign(destination);
         return;
       }
 
@@ -201,7 +211,11 @@ export default function RegisterForm() {
       </button>
       <Link
         className='block text-center text-theme-200 hover:text-white'
-        href='/login'
+        href={
+          inviteToken
+            ? `/login?next=${encodeURIComponent(`/invite?token=${inviteToken}`)}`
+            : '/login'
+        }
       >
         Har du redan ett konto? Logga in
       </Link>
