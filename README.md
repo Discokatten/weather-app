@@ -10,7 +10,6 @@ Detta projekt är skapat i utbildningssyfte för att fördjupa mig i NextJS, Typ
 - 💡 [Kommande funktioner](#kommande-funktioner)
 - 🛠️ [Teknologier](#teknologier)
 - ⚙️ [Installation](#installation)
-- ⚙️ [API-testning](#api-testning)
 
 ---
 
@@ -89,17 +88,7 @@ Förutsättningar: Docker Desktop med Docker Compose och ett Supabase-projekt.
    CORS_ORIGINS=http://localhost:3000
    ```
 
-3. I Supabase Dashboard, lägg till `http://localhost:3000/auth/callback` bland
-   tillåtna redirect-URL:er för Auth.
-
-4. Kör SQL-migreringarna i `supabase/migrations/` i tidsstämpelordning. De
-   behöver köras mot Supabase-projektet innan familjeinbjudningar och
-   inmatningsbegränsningarna används. Projektet innehåller ännu inte en
-   fullständig grundmigration för alla tabeller; en ny Supabase-databas måste
-   först få appens grundschema (`families`, `family_members`, `profile`,
-   `clothing` och `clothing_comments`).
-
-5. Bygg och starta tjänsterna:
+3. Bygg och starta tjänsterna:
 
    ```sh
    docker compose up --build
@@ -108,74 +97,6 @@ Förutsättningar: Docker Desktop med Docker Compose och ett Supabase-projekt.
    Öppna <http://localhost:3000>. Next.js körs i utvecklingsläge; Flask-API:t
    finns lokalt på port 8080. Avsluta med `Ctrl+C` eller kör
    `docker compose down`.
-
-Compose skickar Supabase-URL:en och publishable keyn till båda tjänsterna.
-Next.js använder `http://server:8080` för Flask inne i Compose-nätverket.
-Backendens Flask-API använder den inloggade användarens token så att Supabase
-RLS-policies gäller.
-
-### Lokal utveckling utan Docker
-
-Använd Node.js 24 för att matcha frontendens CI. Backendens Docker-image kör
-Python 3.12; Python-testernas CI kör 3.14. Skapa samma `.env` som ovan i
-projektroten, installera beroenden och starta tjänsterna från projektroten:
-
-```sh
-npm ci
-python -m venv .venv
-```
-
-Aktivera sedan miljön:
-
-```sh
-# macOS/Linux
-source .venv/bin/activate
-
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-```
-
-Installera Python-paketen och starta backend och frontend i separata terminaler:
-
-```sh
-python -m pip install -r requirements.txt
-python src/server/server.py
-```
-
-```sh
-npm run dev
-```
-
-I Next.js utvecklingsläge används `http://localhost:8080` som standard för
-`API_URL`. För andra miljöer måste `API_URL` anges uttryckligen.
-
-### Produktion
-
-`docker compose up` är konfigurerat för lokal utveckling och startar Next.js
-med `next dev`; använd det inte som produktionsdeployment. Appens Dockerfile
-har en separat produktions-`runner`-target och Flask-bilden körs med Gunicorn.
-Driftsätt backend på en adress som frontend kan nå och sätt `API_URL` samt
-Supabase-variablerna i plattformens miljökonfiguration. `NEXT_PUBLIC_*`
-värden används även i klientkod och måste därför finnas när Next.js byggs;
-bygg om appen om de ändras. `API_URL` är serverkonfiguration. När frontend
-körs på Vercel kräver appen att `API_URL` använder HTTPS.
-
-Lägg även till produktionssidans `/auth/callback`-URL i Supabase Auth redirect
-allowlist och ange `CORS_ORIGINS` som de exakta frontend-origin-värdena. Använd
-inte wildcard. Compose-hälsokontroller är endast lokala kontroller, inte
-produktionsövervakning.
-
-### Tester och kontroller
-
-```sh
-npx vitest run
-npm run lint
-npx tsc --noEmit
-python -m pytest
-```
-
-Python-testberoenden finns i rotens `requirements.txt`. Backendens
-`src/server/requirements.txt` används av servercontainern.
 
 ### Kommentarer på delade kläder
 
@@ -186,21 +107,6 @@ Familjemedlemmar kan läsa och lägga till kommentarer på delade plagg från In
 Applikationen skriver strukturerade loggar till stdout/stderr. Loggarna
 innehåller händelsetyp, status och tidsåtgång. Applikationens strukturerade
 loggar ska inte innehålla lösenord, tokens, cookies eller request bodies.
-Observera att Next.js- och driftplattformars accessloggar kan innehålla
-request-URL:er och query-parametrar. Inbjudningstoken finns i inbjudnings-URL:en;
-begränsa därför åtkomst till sådana loggar, konfigurera redigering av känsliga
-parametrar där det stöds och återkalla/regenerera en inbjudan om dess token
-loggats.
 
 Se [incident- och logghanteringsplanen](SECURITY-INCIDENT-PLAN.md) för
 incidentnivåer, eskalering, loggåtkomst och retention.
-
-## API-testning
-
-Importera `src/tests/weather.postman_collection.json` i Postman för att testa
-endpoints.
-
-## 👩‍💻 Anvädning
-
-Enkel dashboard där vänstra sidan visar väderinformation och högra sidan visar information om föreslagna kläder.
-Meny för att se alla kläder samt lägga till nya
